@@ -191,7 +191,7 @@ flowchart LR
 Например, чтобы выполнить расчёт по одному профилю в сборке FULL, из папки сборки выполните в `cmd.exe` следующую команду.
 
 ```bat
-start_algobond_full.exe 3 "" "" "" "./data/configs/accounts/trading/account_001.ini"
+start_algobond_full.exe 3 0 0 0 "./data/configs/accounts/trading/account_001.ini"
 ```
 
 Сами EXE запускаются без установки Python. Чтобы открыть веб-интерфейс готовой сборки, воспользуйтесь [быстрым запуском](#quick-start). Выбор сборки в форме описан в разделе [«Настройка автозапусков»](#autostart).

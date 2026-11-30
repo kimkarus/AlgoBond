@@ -307,7 +307,7 @@
 <h3>Windows: запуск готовой сборки</h3>
 <p>Если вы используете готовую лицензируемую сборку AlgoBond для Windows, запускайте сценарии через входящий в неё файл <code>start_algobond_*.exe</code>, соответствующий вашему варианту лицензии. Распакуйте сборку и запускайте EXE из её корневой папки рядом с <code>data</code>. Профили для запуска через EXE хранятся в <code>data/configs/accounts/trading/</code>. Укажите лицензионный ключ в параметре <code>license_key</code> секции <code>[program]</code> нужного INI.</p>
 <p>Например, чтобы выполнить расчёт по одному профилю в сборке FULL, из папки сборки выполните в <code>cmd.exe</code> следующую команду.</p>
-<pre><code class="language-bat">start_algobond_full.exe 3 &quot;&quot; &quot;&quot; &quot;&quot; &quot;./data/configs/accounts/trading/account_001.ini&quot;
+<pre><code class="language-bat">start_algobond_full.exe 3 0 0 0 &quot;./data/configs/accounts/trading/account_001.ini&quot;
 </code></pre>
 <p>Сами EXE запускаются без установки Python. Чтобы открыть веб-интерфейс готовой сборки, воспользуйтесь <a href="#quick-start">быстрым запуском</a>. Выбор сборки в форме описан в разделе <a href="#autostart">«Настройка автозапусков»</a>.</p>
 <h3>Установка из исходного кода</h3>

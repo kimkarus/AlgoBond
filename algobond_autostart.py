@@ -424,7 +424,12 @@ class JobManager:
         python = job['target']['python']
         args = [str(root/spec['script'])] if spec['kind']=='exe' else [python, '-u', '-B', '-X', 'faulthandler', str(root/spec['script'])]
         if spec['code'] is not None:args.append(str(spec['code']))
-        args.extend(job['filters'][key] for key in ('broker','client_id','login'))
+        filters = [job['filters'][key] for key in ('broker', 'client_id', 'login')]
+        if spec['kind'] == 'python':
+            args.extend(filters)
+        elif job['config_name'] or any(filters):
+            # Windows onefile launchers can discard empty arguments.
+            args.extend(value or '0' for value in filters)
         if job['config_name']:
             args.append('./data/configs/accounts/'+spec['folder']+'/'+job['config_name'])
         return args
@@ -437,6 +442,8 @@ class JobManager:
 
     def scope(self, job):
         spec=self.launch(job);folder=spec['folder']
+        ignored_filters = ('', '0') if spec['kind'] == 'exe' else ('',)
+        filter_fields = {'broker': 'broker_name', 'client_id': 'client_id', 'login': 'login'}
         if folder=='monitoring_or_trading':
             path=self.project/'data/configs/accounts/monitoring'
             folder='monitoring' if path.is_dir() and any(path.iterdir()) else 'trading'
@@ -452,7 +459,11 @@ class JobManager:
                 cfg.read(file,encoding='utf-8-sig')
                 if not cfg.has_section('client') or cfg.getint('client','active',fallback=0)<=0:continue
                 values={key:cfg.get('client',key,fallback='') for key in ('broker_name','client_id','login','client_name')}
-                if any(job['filters'][key] and job['filters'][key].casefold()!=values[{'broker':'broker_name','client_id':'client_id','login':'login'}[key]].casefold() for key in job['filters']):continue
+                if any(
+                    value not in ignored_filters and value.casefold() != values[filter_fields[key]].casefold()
+                    for key, value in job['filters'].items()
+                ):
+                    continue
                 profiles.append(dict(file=file.name,label=values['client_name'] or file.stem,broker=values['broker_name'],login=values['login']))
             except (ValueError,configparser.Error,UnicodeError,OSError):warnings.append('Не удалось разобрать '+file.name)
         return dict(folder=folder,profiles=profiles,warnings=warnings)
