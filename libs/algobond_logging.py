@@ -1,6 +1,7 @@
 """Project log files shared by the command-line tools and the local UI."""
 import configparser
 import errno
+import io
 import json
 import logging
 import os
@@ -9,10 +10,14 @@ import sys
 import threading
 import time
 import traceback
+from codecs import BOM_UTF8
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
+from tempfile import NamedTemporaryFile
+
+from .algobond_ini import IniPatchError, accounts_directory, decode_account_ini, generate_account_login, patch_ini
 
 
 if os.name == "nt":
@@ -94,8 +99,8 @@ def _project_retention_days(project, default):
                 continue
             config = configparser.ConfigParser(interpolation=None)
             try:
-                with path.open(encoding="utf-8-sig") as stream:
-                    config.read_file(stream)
+                text, _ = decode_account_ini(path.read_bytes())
+                config.read_file(io.StringIO(text, newline=None), source=str(path))
                 if config.has_section("client"):
                     value = _read_retention_days(config)
                     if value is not None:
@@ -260,18 +265,94 @@ def log_thread_exception(args):
         threading.__excepthook__(args)
 
 
+def account_config_lock(path):
+    folder = accounts_directory(path)
+    folder.mkdir(parents=True, exist_ok=True)
+    return log_lock(folder / ".account-login.lock")
+
+
+def _save_account_ini(path, original, data):
+    target = path.resolve(strict=True)
+    temporary = None
+    try:
+        with NamedTemporaryFile(dir=target.parent, prefix=".algobond-ini-", suffix=".tmp", delete=False) as stream:
+            temporary = Path(stream.name)
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        if os.name != "nt":
+            temporary.chmod(stat.S_IMODE(target.stat().st_mode))
+        if target != path.resolve(strict=True) or target.read_bytes() != original:
+            raise OSError("Профиль изменился во время сохранения.")
+        temporary.replace(target)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
+def _parse_account_ini(path, raw):
+    text, source_encoding = decode_account_ini(raw)
+    config = configparser.ConfigParser()
+    config.read_file(io.StringIO(text, newline=None), source=str(path))
+    return config, text, source_encoding
+
+
+def _needs_account_login(config):
+    return not config.get("client", "login", raw=True, fallback="").strip()
+
+
+def _update_account_ini(path, raw, config, text, source_encoding):
+    with account_config_lock(path):
+        latest = path.read_bytes()
+        if latest != raw:
+            config, text, source_encoding = _parse_account_ini(path, latest)
+        if not config.has_section("client"):
+            return None
+        needs_login = _needs_account_login(config)
+        if not needs_login and source_encoding is None:
+            return config
+        try:
+            if needs_login:
+                login = generate_account_login(path)
+                text = patch_ini(text, {"client.login": login})
+            encoding = "utf-8-sig" if latest.startswith(BOM_UTF8) else "utf-8"
+            data = text.encode(encoding)
+            if needs_login:
+                updated_config, _, _ = _parse_account_ini(path, data)
+                if updated_config.get("client", "login", raw=True, fallback="") != login:
+                    raise IniPatchError("Не удалось записать client.login.")
+            _save_account_ini(path, latest, data)
+        except (IniPatchError, OSError) as error:
+            log_failure(logger, "Не удалось обновить файл конфигурации " + path.name, error)
+            return None if needs_login else config
+
+        if needs_login:
+            config = updated_config
+            logger.info("Заполнен client.login в файле конфигурации %s", path.name)
+        if source_encoding is not None:
+            logger.info("Файл конфигурации %s преобразован из %s в UTF-8", path.name, source_encoding)
+        return config
+
+
 def read_account_config(path):
     path = Path(path)
     if path.suffix.lower() != ".ini" or not path.is_file():
         return None
-    config = configparser.ConfigParser()
     try:
-        with path.open(encoding="utf-8-sig") as stream:
-            config.read_file(stream)
+        raw = path.read_bytes()
+        config, text, source_encoding = _parse_account_ini(path, raw)
+        if not config.has_section("client"):
+            return None
+        if source_encoding is not None or _needs_account_login(config):
+            try:
+                return _update_account_ini(path, raw, config, text, source_encoding)
+            except OSError as error:
+                log_failure(logger, "Не удалось обновить файл конфигурации " + path.name, error)
+                return None if _needs_account_login(config) else config
+        return config
     except (OSError, UnicodeError, configparser.Error) as error:
         log_failure(logger, "Пропущен файл конфигурации " + path.name, error)
         return None
-    return config if config.has_section("client") else None
 
 
 def log_transaction(profile, order_type, event, **fields):

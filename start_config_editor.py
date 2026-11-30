@@ -26,10 +26,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from libs.algobond_ini import IniPatchError, decode_account_ini, generate_account_login, patch_ini as _patch_ini
+from libs.algobond_logging import account_config_lock
+
 
 MAX_BYTES = 1024 * 1024
 MAX_REQUEST_BYTES = 6 * MAX_BYTES + 4096  # Allow for JSON escaping around an INI file.
 MODES = {"monitoring": "Мониторинг", "trading": "Торговля"}
+BROKER_API_TYPES = {"finam": "grpc", "alor": "grpc", "tinkoff": "grpc", "bcs": "rest"}
 SECRET_WORDS = ("token", "password", "license_key", "api_key", "secret")
 SUPPORT_WIDGET_URL = (
     "https://pyrus.com/js/webwidget?id="
@@ -74,11 +78,12 @@ GROUPS = [
         dict(title="Основные сведения", open=True, fields=[
             field("client", "active", "Профиль активен", "active", "0", help="Редактор сам не запускает торговлю. Активность используется скриптами AlgoBond."),
             field("client", "client_name", "Название портфеля"),
-            field("client", "broker_name", "Брокер", "select", "Finam", options=["Finam", "Alor", "Tinkoff", "BCS"]),
-            field("client", "broker_type_api", "Подключение", "select", "grpc", options=["grpc", "rest"]),
-            field("client", "login", "Внутренний логин", help="Также используется в имени персональной папки параметров."),
+            field("client", "broker_name", "Брокер", "select", "Finam", options=["Finam", "Alor", "Tinkoff", "BCS"],
+                  labels={"Finam": "Финам", "Alor": "Алор", "Tinkoff": "Т-Инвестиции", "BCS": "БКС"}),
+            field("client", "login", "Внутренний логин", help="Если оставить пустым, при сохранении будет присвоен свободный восьмизначный номер."),
             field("client", "client_id", "ID клиента"),
-            field("client", "type_account", "Тип инструментов", "select", "Bonds", options=["Bonds"]),
+            field("client", "type_account", "Тип инструментов", "select", "Bonds", options=["Bonds"],
+                  labels={"Bonds": "Облигации"}),
             field("client", "broker_company", "Брокерская компания"),
             field("client", "broker_server", "Сервер / обозначение подключения"),
             field("client", "account_id", "Номер счета"),
@@ -103,7 +108,8 @@ GROUPS = [
             setting("k_share_balance", "Используемая доля баланса", "range", "1", min=0, max=1, step=0.01),
             setting("untouchable_balance_of_funds", "Резерв средств", default="0", min=0, step=1000, unit="₽"),
             setting("max_count_lot", "Максимальное количество лотов", "integer", "100", min=1, step=1),
-            setting("boards", "Доски облигаций", "boards", "TQCB,TQIR,TQOB", options=["TQCB", "TQIR", "TQOB"]),
+            setting("boards", "Торговые доски", "boards", "TQCB,TQIR,TQOB", options=["TQCB", "TQIR", "TQOB"],
+                    presets={"TQOB": "ОФЗ", "TQCB,TQIR": "ВДО, Корп", "TQCB,TQIR,TQOB": "Все"}),
             setting("boards_synthetic", "Другие доски", "text", ""),
             setting("portfolio_max_percent_syntheticbonds", "Лимит других инструментов", default="0", min=0, max=100, unit="%", help="В текущем парсере этот параметр обрабатывается как логическое значение. Проверьте поддержку перед применением."),
         ]),
@@ -131,7 +137,8 @@ GROUPS = [
     ]),
     dict(id="allocation", title="Сроки и этапы", subtitle="Визуальный конструктор распределения", icon="layers", groups=[
         dict(title="Порядок обработки", open=True, fields=[
-            setting("stages_days_planning", "Интервалы этапов", "text", "", help="Например: 5-90|90-180|180-365. Разделитель этапов — |."),
+            setting("stages_days_planning", "Интервалы этапов", "stage_intervals", "",
+                    help="Этапы обрабатываются в порядке строк. Без списка используется общий срок погашения."),
             setting("bonds_config", "Базовое распределение", "textarea", "", help="Например: 5-90:25;90-180:25;180-365:50. Доля задается в процентах."),
             setting("stages_bonds_config", "Расширенное распределение", "allocation", "", help="Внутри этапа записи разделяет ;, этапы разделяет |. Шестое поле — дни до продажи, а не просадка."),
         ]),
@@ -207,7 +214,8 @@ GROUPS = [
     ]),
     dict(id="database", title="Хранение и уведомления", subtitle="База данных и параметры сообщений", icon="database", groups=[
         dict(title="База данных", open=True, fields=[
-            field("database", "type", "Тип базы", "select", "sqlite3", options=["sqlite3", "clickhouse", "postgresql"]),
+            field("database", "type", "Тип базы", "select", "sqlite3", options=["sqlite3", "clickhouse", "postgresql"],
+                  labels={"sqlite3": "SQLite", "clickhouse": "ClickHouse", "postgresql": "PostgreSQL"}),
             field("database", "address", "Адрес сервера", default="localhost"),
             field("database", "port", "Порт", "integer", "8123", min=0, max=65535),
             field("database", "name", "Имя базы", default="securities_analytics"),
@@ -260,59 +268,10 @@ def values_of(cfg):
 
 
 def patch_ini(text, patches):
-    """Patch only touched keys; retain unrelated lines, comments, BOM and CRLF."""
-    if not isinstance(patches, dict) or len(patches) > 500:
-        raise EditorError("Слишком много изменений или неверный формат полей.")
-    newline = "\r\n" if "\r\n" in text else "\n"
-    lines = text.splitlines(keepends=True)
-    for identifier, value in patches.items():
-        if not isinstance(identifier, str) or "." not in identifier:
-            raise EditorError("Неверное имя параметра.")
-        section, key = identifier.split(".", 1)
-        if not re.fullmatch(r"[A-Za-z0-9_-]+", section) or not re.fullmatch(r"[A-Za-z0-9_-]+", key):
-            raise EditorError("Недопустимое имя секции или ключа.")
-        if value is not None and (not isinstance(value, str) or any(c in value for c in "\r\n\x00")):
-            raise EditorError(f"{identifier}: значение должно занимать одну строку.")
-        start = end = None
-        current = ""
-        matches = []
-        for i, line in enumerate(lines):
-            header = re.match(r"\s*\[([^\]]+)\]", line)
-            if header:
-                if current == section and end is None:
-                    end = i
-                current = header.group(1)
-                if current == section:
-                    start = i
-            if current == section:
-                item = re.match(r"^(\s*)([^;#\s][^:=]*?)(\s*[:=]\s*)(.*?)(\r?\n)?$", line)
-                if item and item.group(2).strip().casefold() == key.casefold():
-                    matches.append((i, item))
-        if len(matches) > 1:
-            raise EditorError(f"Повтор параметра {identifier}. Исправьте его в INI.")
-        if matches:
-            i, match = matches[0]
-            if value is None:
-                lines.pop(i)
-                # A multiline value belongs to the removed option.
-                while i < len(lines) and lines[i].strip() and len(lines[i]) - len(lines[i].lstrip()) > len(match.group(1)) and not re.match(r"\s*[;#\[]", lines[i]):
-                    lines.pop(i)
-            else:
-                # Inline comments are values for ConfigParser's default settings.
-                lines[i] = match.group(1) + match.group(2) + match.group(3) + value + (match.group(5) or "")
-                if i + 1 < len(lines) and lines[i + 1].strip() and len(lines[i + 1]) - len(lines[i + 1].lstrip()) > len(match.group(1)) and not re.match(r"\s*[;#\[]", lines[i + 1]):
-                    raise EditorError(f"{identifier}: многострочное значение редактируется во вкладке INI.")
-        elif value is not None:
-            insert_at_end = start is None or end is None
-            if insert_at_end and lines and not lines[-1].endswith(("\n", "\r")):
-                lines[-1] += newline
-            if start is None:
-                if lines and lines[-1].strip():
-                    lines.append(newline)
-                lines.extend([f"[{section}]{newline}", f"{key} = {value}{newline}"])
-            else:
-                lines.insert(end if end is not None else len(lines), f"{key} = {value}{newline}")
-    return "".join(lines)
+    try:
+        return _patch_ini(text, patches)
+    except IniPatchError as error:
+        raise EditorError(str(error)) from None
 
 
 def validation(text):
@@ -321,7 +280,7 @@ def validation(text):
     errors, warnings = [], []
     if not cfg.has_section("client"):
         errors.append("Отсутствует секция [client].")
-    required = ["token", "client_id", "login", "client_name", "broker_name", "broker_company", "broker_server", "type_account"]
+    required = ["token", "client_id", "client_name", "broker_name", "broker_company", "broker_server", "type_account"]
     for key in required:
         if not cfg.has_option("client", key):
             errors.append(f"Отсутствует обязательный ключ client.{key}.")
@@ -480,9 +439,9 @@ class ConfigStore:
         if len(raw) > MAX_BYTES:
             raise EditorError("Файл больше 1 МиБ.")
         try:
-            text = raw.decode("utf-8-sig")
+            text, _ = decode_account_ini(raw)
         except UnicodeDecodeError:
-            raise EditorError("Ожидается INI в UTF-8. Сначала преобразуйте кодировку файла.") from None
+            raise EditorError("Не удалось прочитать INI. Проверьте кодировку файла.") from None
         return raw, text
 
     def document(self, mode, name):
@@ -546,7 +505,7 @@ class ConfigStore:
         return dict(name="", mode="monitoring", text=text, values=values, version=None,
                     errors=errors, warnings=warnings, bytes=len(text.encode("utf-8")))
 
-    def prepare(self, payload):
+    def prepare(self, payload, *, assign_login=False):
         mode, name = payload.get("mode"), payload.get("name")
         target = self.target(mode, name)
         create = payload.get("create") is True
@@ -571,12 +530,28 @@ class ConfigStore:
         if payload.get("remove_database"):
             text = remove_section(text, "database")
         text = patch_ini(text, payload.get("patches", {}))
+        values, errors, warnings = validation(text)
+        client = values.get("client", {})
+        api_type = BROKER_API_TYPES.get(client.get("broker_name", "").casefold())
+        automatic_fields = {}
+        if api_type and client.get("broker_type_api") != api_type:
+            automatic_fields["client.broker_type_api"] = api_type
+        needs_login = "client" in values and not client.get("login", "").strip()
+        if needs_login and assign_login and not errors:
+            try:
+                automatic_fields["client.login"] = generate_account_login(target)
+            except IniPatchError as error:
+                raise EditorError(str(error), 422) from None
+        if automatic_fields:
+            text = patch_ini(text, automatic_fields)
+            values, errors, warnings = validation(text)
+        if needs_login and not assign_login:
+            warnings.append("При сохранении пустой client.login получит свободный восьмизначный номер.")
         candidate = text.encode(encoding)
         if len(candidate) > MAX_BYTES:
             raise EditorError("Файл больше 1 МиБ.")
-        values, errors, warnings = validation(text)
         try:
-            before = values_of(parse_ini(original.decode("utf-8-sig"))) if original else {}
+            before = values_of(parse_ini(decode_account_ini(original)[0])) if original else {}
         except EditorError:
             # A corrected raw document must be able to replace malformed INI.
             before = {}
@@ -597,8 +572,9 @@ class ConfigStore:
             return result
 
     def save(self, payload):
-        with self.lock:
-            target, original, candidate, result = self.prepare(payload)
+        path = self.target(payload.get("mode"), payload.get("name"))
+        with self.lock, account_config_lock(path):
+            target, original, candidate, result = self.prepare(payload, assign_login=True)
             if result["errors"]:
                 raise EditorError("Исправьте ошибки перед сохранением.", 422, result["errors"])
             create = result["create"]
@@ -774,6 +750,11 @@ HTML = r'''<!doctype html>
 .workspace-nav a:hover{background:#f0f4f8}
 .workspace-nav a.active{background:#e7f5ed;color:#378d64}
 .workspace-nav svg{width:14px;height:14px;stroke-width:1.6}
+.custom-boards,.stage-ini{margin-top:8px}
+.stage-ini summary{cursor:pointer;font-size:12px;color:var(--muted)}
+.allocation-table.stages-table{min-width:325px}
+.stages-table .stage-actions{white-space:nowrap}
+.stages-table .stage-actions .btn{padding:4px 6px}
 </style></head><body>
 <div class="app"><aside class="sidebar" id="sidebar"><div class="brand"><div class="brand-logo" role="img" aria-label="AlgoBond"></div><p class="brand-caption">Редактор конфигураций</p></div>
 <!-- WORKSPACE_NAV -->
@@ -814,7 +795,14 @@ function bool(v){return ['true','yes','1','t','y'].includes(String(v).toLowerCas
 function allFields(){return state.boot.groups.flatMap(t=>t.groups.flatMap(g=>g.fields));}
 function fieldSpec(id){return allFields().find(f=>f.id===id);}
 function prettyNumber(v){const n=Number(v);return Number.isFinite(n)?new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(n):v;}
-function setValue(id,v){const base=state.doc?.values?.[id.split('.')[0]]?.[id.split('.')[1]];if((v===null&&base===undefined)||v===base)delete state.patches[id];else state.patches[id]=v;state.dirty=state.doc.create||state.doc.formText||state.raw||state.removeDatabase||Object.keys(state.patches).length>0;updateTop();}
+function setValue(id,v){
+    const [section, key] = id.split('.');
+    const base = state.doc?.values?.[section]?.[key];
+    if ((v === null && base === undefined) || v === base) delete state.patches[id];
+    else state.patches[id] = v;
+    state.dirty=state.doc.create||state.doc.formText||state.raw||state.removeDatabase||Object.keys(state.patches).length>0;
+    updateTop();
+}
 function updateTop(){const d=state.doc;if(!d)return;const name=effective('client.client_name',d.name.replace(/\.ini$/i,''))||d.name;$('portfolioTitle').textContent=name;$('portfolioDescription').textContent=d.name+(d.create?' · новый файл':' · параметры подключения и стратегии');$('crumbFile').textContent=d.name;$('crumbMode').textContent=state.mode==='trading'?'Торговля':'Мониторинг';const active=effective('client.active','0')==='1';$('activeBadge').textContent=active?'Активен':'Неактивен';$('activeBadge').className='badge'+(active?'':' off');$('dirtyBadge').classList.toggle('hidden',!state.dirty);$('summaryBroker').textContent=(effective('client.broker_name','Не выбран брокер')||'Не выбран брокер')+' · '+(effective('client.type_account','Bonds')==='Bonds'?'Облигации':effective('client.type_account'));$('summaryLogin').textContent=effective('client.login','Логин не задан')||'Логин не задан';$('summaryBonds').replaceChildren(document.createTextNode(prettyNumber(effective('settings.portfolio_max_percent_bonds','100'))),el('span','','%'));$('summaryRisk').replaceChildren(document.createTextNode(prettyNumber(effective('settings.p_risk','2.9'))),el('span','','%'));$('summaryDays').replaceChildren(document.createTextNode(prettyNumber(effective('settings.days_planning_max','30'))),el('span','','дн.'));$('discard').disabled=!state.dirty;$('save').disabled=state.busy;$('validate').disabled=state.busy;const note=state.dirty?'Есть несохраненные изменения · Ctrl+S — сохранить':'Изменений нет · при сохранении создается резервная копия';$('footerNote').lastElementChild.textContent=note;}
 function renderFiles(){const q=$('fileSearch').value.trim().toLowerCase(),b=$('brokerFilter').value,a=$('activeFilter').value;const filtered=state.files.filter(f=>(!q||[f.name,f.label,f.login,f.broker].join(' ').toLowerCase().includes(q))&&(!b||f.broker===b)&&(!a||(a==='on')===f.active));$('listCount').textContent='КОНФИГУРАЦИИ · '+filtered.length;$('files').replaceChildren();if(!filtered.length){const e=el('div','no-files',state.files.length?'Нет подходящих профилей':'В этой папке пока нет INI-файлов');if(!state.files.length){e.append(el('br'));const btn=el('button','empty-list-link','Создать первый профиль');btn.onclick=()=>newDialog(false);e.append(btn);}$('files').append(e);}for(const f of filtered.slice(0,state.limit)){const btn=el('button','file'+(!state.doc?.create&&state.doc?.name===f.name?' selected':''));const mark=el('span','file-icon');mark.innerHTML=icon('file');const body=el('div','file-body');body.append(el('div','file-name',f.label||f.name));const meta=el('div','file-meta');meta.append(el('i','dot'+(f.error?' bad':f.active?' on':'')),document.createTextNode(f.error?'Проверьте INI':(f.broker||'Брокер не задан')+' · '+(f.active?'активен':'неактивен')));body.append(meta,el('div','file-sub',f.name));btn.append(mark,body);btn.title=f.name;btn.onclick=()=>loadFile(f.name);$('files').append(btn);}if(filtered.length>state.limit){const more=el('button','btn ghost','Показать еще 150');more.onclick=()=>{state.limit+=150;renderFiles();};$('files').append(more);}}
 async function listFiles(){const mode=state.mode;const result=await api('/api/files?mode='+encodeURIComponent(mode));if(state.mode!==mode)return;state.files=result.files;const selected=$('brokerFilter').value;$('brokerFilter').replaceChildren(new Option('Все брокеры',''));[...new Set(state.files.map(f=>f.broker).filter(Boolean))].sort().forEach(b=>$('brokerFilter').add(new Option(b,b)));$('brokerFilter').value=selected;renderFiles();$('emptyTitle').textContent=state.files.length?'Выберите профиль':'Конфигураций пока нет';$('emptyText').textContent=state.files.length?'Выберите файл в списке слева, чтобы открыть его настройки.':'Создайте первый профиль на основе config_demo.ini. Для мониторинга и торговли используются отдельные папки.';}
@@ -832,19 +820,226 @@ tab.groups.forEach((g,i)=>{if(tab.id==='database'&&i===0&&(state.removeDatabase|
 function switchControl(checked,change,danger=false){const label=el('label','switch'+(danger?' danger':''));const input=document.createElement('input');input.type='checkbox';input.checked=checked;input.onchange=()=>change(input.checked);label.append(input,el('span','switch-track'));return label;}
 function durationSeconds(amount,unit){if(![1,60,3600,86400].includes(Number(unit)))return 'NaN';if(String(amount).trim()==='')return '';const total=Number(amount)*Number(unit),rounded=Math.round(total);return Number.isFinite(total)&&total>=0&&Math.abs(total-rounded)<1e-6&&rounded<=2147483647?String(rounded):'NaN';}
 function durationUnit(seconds){const value=Number(seconds);for(const unit of [86400,3600,60])if(value>0&&value%unit===0)return unit;return 1;}
-function renderField(f){const wrap=el('div','field'+(['textarea','allocation','boards'].includes(f.kind)?' full':''));wrap.dataset.search=(f.label+' '+f.id).toLowerCase();wrap.dataset.field=f.id;const labelRow=el('div','label-row'),label=el('label','label',f.label);label.htmlFor='field-'+f.id;const absent=value(f.id)==null;if(absent){const badge=el('span','default-badge','по умолчанию');badge.setAttribute('aria-hidden','true');label.append(badge);}const reset=el('button','reset-field','↶');reset.title='Убрать параметр из INI и использовать значение по умолчанию';reset.setAttribute('aria-label','По умолчанию: '+f.label);reset.onclick=()=>{setValue(f.id,null);const replacement=renderField(f);wrap.replaceWith(replacement);};labelRow.append(label,reset);wrap.append(labelRow);const current=effective(f.id,f.default);const inputChanged=v=>setValue(f.id,v);const kind=f.kind;
+function renderField(f){
+    const kind=f.kind;
+    const wrap=el('div','field'+(['textarea','allocation','boards'].includes(kind)?' full':''));
+    wrap.dataset.search=(f.label+' '+f.id).toLowerCase();
+    wrap.dataset.field=f.id;
+    const labelRow=el('div','label-row'),label=el('label','label',f.label);
+    label.htmlFor='field-'+f.id;
+    labelRow.append(label);
+    const absent=value(f.id)==null;
+    if (absent) {
+        const badge=el('span','default-badge','по умолчанию');
+        badge.setAttribute('aria-hidden','true');
+        label.append(badge);
+    }
+    const reset=el('button','reset-field','↶');
+    reset.title='Убрать параметр из INI и использовать значение по умолчанию';
+    reset.setAttribute('aria-label','По умолчанию: '+f.label);
+    reset.onclick=()=>{
+        setValue(f.id,null);
+        wrap.replaceWith(renderField(f));
+    };
+    labelRow.append(reset);
+    wrap.append(labelRow);
+    const current=effective(f.id,f.default);
+    const inputChanged=v=>setValue(f.id,v);
 if(['bool','active','danger','download'].includes(kind)){const row=el('div','switch-row');const checked=kind==='download'?value(f.id)!=null&&value(f.id)!=='':kind==='active'?current==='1':bool(current);row.append(el('span','switch-text',checked?'Включено':'Выключено'));const sw=switchControl(checked,c=>{row.firstChild.textContent=c?'Включено':'Выключено';inputChanged(kind==='active'?(c?'1':'0'):kind==='download'?(c?'True':null):(c?'True':'False'));},kind==='danger');sw.querySelector('input').id='field-'+f.id;sw.querySelector('input').setAttribute('aria-label',f.label);row.append(sw);wrap.append(row);
 }else if(kind==='duration'){const row=el('div','range-row'),input=el('input','control'),unit=el('select','control'),hint=el('p','field-help');input.type='number';input.min='0';input.step='any';input.id='field-'+f.id;input.setAttribute('aria-label',f.label);for(const [v,t] of [[1,'Секунды'],[60,'Минуты'],[3600,'Часы'],[86400,'Дни']])unit.append(new Option(t,String(v)));unit.value=String(durationUnit(current));input.value=String(Number(current)/Number(unit.value));unit.setAttribute('aria-label','Единицы срока заявки');const show=seconds=>{hint.textContent=seconds==='0'?'Без автоматической отмены':seconds==='NaN'?'Укажите срок в целых секундах':'В INI: '+seconds+' с';};const sync=()=>{const seconds=durationSeconds(input.value,unit.value);inputChanged(seconds);show(seconds);};input.oninput=sync;unit.onchange=sync;row.append(input,unit);wrap.append(row,hint);show(String(current));
 }else if(kind==='range'){const row=el('div','range-row'),range=document.createElement('input');range.type='range';range.min=f.min;range.max=f.max;range.step=f.step||1;range.value=current;range.setAttribute('aria-label',f.label+' — ползунок');const numWrap=el('div','range-value'),num=document.createElement('input');num.type='number';num.className='control';num.id='field-'+f.id;num.min=f.min;num.max=f.max;num.step=f.step||1;num.value=current;num.setAttribute('aria-label',f.label);const units=el('span','unit',f.unit||'');numWrap.append(num,units);range.oninput=()=>{num.value=range.value;inputChanged(range.value);};num.oninput=()=>{range.value=num.value;inputChanged(num.value);};row.append(range,numWrap);const scale=el('div','range-scale');scale.append(el('span','',String(f.min)+(f.unit||'')),el('span','',String(f.max)+(f.unit||'')));wrap.append(row,scale);
-}else if(kind==='boards'){const chips=el('div','chips'),entry=el('input','control chip-add');entry.id='field-'+f.id;entry.value=current;entry.setAttribute('aria-label',f.label);function chipsRender(){chips.replaceChildren();const selected=entry.value.split(',').map(s=>s.trim());for(const option of f.options){const btn=el('button','chip'+(selected.includes(option)?' selected':''),option);btn.onclick=()=>{const s=entry.value.split(',').map(x=>x.trim()).filter(Boolean);entry.value=s.includes(option)?s.filter(x=>x!==option).join(','):[...s,option].join(',');inputChanged(entry.value);chipsRender();};chips.append(btn);}}entry.oninput=()=>{inputChanged(entry.value);chipsRender();};chipsRender();wrap.append(chips,entry);
+}else if(kind==='boards'){renderBoards(wrap,f,current,inputChanged);
+}else if(kind==='stage_intervals'){renderStageIntervals(wrap,f,current,inputChanged);
 }else if(kind==='allocation'){renderAllocation(wrap,f,current);
-}else if(['select','weekday','hour'].includes(kind)){const select=el('select','control');select.id='field-'+f.id;let options=kind==='weekday'?['Понедельник','Вторник','Среда','Четверг','Пятница','Суббота','Воскресенье'].map((n,i)=>[String(i+1),n]):kind==='hour'?Array.from({length:24},(_,i)=>[String(i),String(i).padStart(2,'0')+':00']):f.options.map(x=>[x,x]);if(current&&!options.some(([v])=>v.toLowerCase()===current.toLowerCase())&&!['fkviking','flviking'].includes(current.toLowerCase()))options=[[current,current+' (из файла)'],...options];for(const [v,l] of options)select.add(new Option(l,v));const actual=options.find(([v])=>v.toLowerCase()===current.toLowerCase());select.value=actual?actual[0]:current;select.onchange=()=>inputChanged(select.value);wrap.append(select);
+}else if(['select','weekday','hour'].includes(kind)){
+    const select = el('select', 'control');
+    select.id = 'field-' + f.id;
+    let options;
+    if (kind === 'weekday') {
+        const names = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'];
+        options = names.map((name, index) => [String(index + 1), name]);
+    } else if (kind === 'hour') {
+        options = Array.from({length: 24}, (_, hour) => [String(hour), String(hour).padStart(2, '0') + ':00']);
+    } else {
+        options = f.options.map(value => [value, f.labels?.[value] ?? value]);
+    }
+    const currentLower = current.toLowerCase();
+    const actual = options.find(([value]) => value.toLowerCase() === currentLower);
+    if (current && !actual && !['fkviking', 'flviking'].includes(currentLower)) {
+        options.unshift([current, current + ' (из файла)']);
+    }
+    for (const [value, label] of options) select.add(new Option(label, value));
+    select.value = actual?.[0] ?? current;
+    select.onchange = () => inputChanged(select.value);
+    wrap.append(select);
 }else{const shell=el('div','input-wrap'),input=kind==='textarea'?el('textarea','control'):el('input','control');input.id='field-'+f.id;input.autocomplete='off';input.value=kind==='datetime'?current.replace(' ','T'):current;input.placeholder=kind==='secret'?'Введите ключ…':absent?'По умолчанию: '+f.default:'';if(kind!=='textarea'){input.type=kind==='secret'?'password':kind==='date'?'date':kind==='datetime'?'datetime-local':['number','integer'].includes(kind)?'number':'text';if('min'in f)input.min=f.min;if('max'in f)input.max=f.max;if(input.type==='number')input.step=f.step|| (kind==='integer'?1:'any');if(kind==='datetime')input.step=1;}input.oninput=()=>{let v=input.value;if(kind==='datetime'&&v){v=v.replace('T',' ');if(v.length===16)v+=':00';}inputChanged(v);};if(kind==='secret'){input.classList.add('secret-control');const reveal=el('button','secret-btn');reveal.innerHTML=icon('eye');reveal.title='Показать / скрыть ключ';reveal.setAttribute('aria-label',reveal.title);reveal.onclick=()=>input.type=input.type==='password'?'text':'password';shell.append(input,reveal);}else{if(f.unit){input.classList.add('with-unit');shell.append(input,el('span','unit',f.unit));}else shell.append(input);}if(kind==='fund'){const id='fund-options-'+f.key;input.setAttribute('list',id);const dl=el('datalist');dl.id=id;f.options.forEach(x=>dl.append(new Option(x,x)));shell.append(dl);}wrap.append(shell);}
 wrap.append(el('div','field-key',f.id));if(f.help)wrap.append(el('div','help',f.help));return wrap;}
+function renderBoards(wrap, field, current, onChange) {
+    const select = el('select', 'control');
+    select.id = 'field-' + field.id;
+    const codes = value => value.split(',').map(code => code.trim()).filter(Boolean);
+    const currentCodes = codes(current).sort().join(',');
+    for (const [value, label] of Object.entries(field.presets)) {
+        select.add(new Option(label, value));
+    }
+    select.add(new Option('Свой набор', ''));
+    select.value = Object.keys(field.presets).find(value => codes(value).sort().join(',') === currentCodes) ?? '';
+
+    const custom = el('div', 'custom-boards');
+    const chips = el('div', 'chips');
+    const entry = el('input', 'control chip-add');
+    entry.value = current;
+    entry.setAttribute('aria-label', 'Коды торговых досок через запятую');
+    custom.append(chips, entry);
+    custom.classList.toggle('hidden', select.value !== '');
+    function drawChips() {
+        const selected = codes(entry.value);
+        chips.replaceChildren();
+        for (const code of field.options) {
+            const enabled = selected.includes(code);
+            const button = el('button', 'chip' + (enabled ? ' selected' : ''), code);
+            button.type = 'button';
+            button.setAttribute('aria-pressed', String(enabled));
+            button.onclick = () => {
+                entry.value = (enabled ? selected.filter(value => value !== code) : [...selected, code]).join(',');
+                entry.oninput();
+            };
+            chips.append(button);
+        }
+    }
+    entry.oninput = () => {
+        onChange(entry.value);
+        drawChips();
+    };
+    select.onchange = () => {
+        const isCustom = select.value === '';
+        custom.classList.toggle('hidden', !isCustom);
+        if (isCustom) {
+            entry.focus();
+        } else {
+            entry.value = select.value;
+            onChange(select.value);
+            drawChips();
+        }
+    };
+    drawChips();
+    wrap.append(select, custom);
+}
+
+function renderStageIntervals(wrap, field, current, onChange) {
+    wrap.classList.add('full');
+    const host = el('div');
+    const raw = el('textarea', 'control raw-allocation');
+    raw.id = 'field-' + field.id;
+    raw.rows = 2;
+    raw.value = current;
+    raw.setAttribute('aria-label', field.label + ' в формате INI');
+    raw.placeholder = '5-90|90-180|180-365';
+    let rows;
+
+    function emit() {
+        raw.value = rows.map(row => row.join('-')).join('|');
+        onChange(raw.value || null);
+    }
+
+    function draw() {
+        host.replaceChildren();
+        if (rows === null) {
+            host.append(el('p', 'allocation-error', 'Исправьте строку INI. Используйте формат 5-90|90-180.'));
+            return;
+        }
+        if (rows.length) {
+            const box = el('div', 'allocation-box');
+            const tableWrap = el('div', 'allocation-table-wrap');
+            const table = el('table', 'allocation-table stages-table');
+            const head = el('thead'), headings = el('tr'), body = el('tbody');
+            for (const title of ['Этап', 'От, дней', 'До, дней', 'Действия']) {
+                const heading = el('th', '', title);
+                heading.scope = 'col';
+                headings.append(heading);
+            }
+            head.append(headings);
+            rows.forEach((row, index) => {
+                const tr = el('tr'), ordinal = el('th', '', String(index + 1));
+                ordinal.scope = 'row';
+                tr.append(ordinal);
+                row.forEach((limit, column) => {
+                    const cell = el('td'), input = el('input', 'control');
+                    input.type = 'number';
+                    input.min = '0';
+                    input.step = 'any';
+                    input.value = limit.replace(/^\+/, '').replace(/\.(?=e|$)/i, '.0');
+                    input.setAttribute('aria-label', 'Этап ' + (index + 1) + (column === 0 ? ', от, дней' : ', до, дней'));
+                    input.oninput = () => {
+                        row[column] = input.value;
+                        emit();
+                    };
+                    cell.append(input);
+                    tr.append(cell);
+                });
+                const actions = el('td', 'stage-actions');
+                for (const [offset, symbol, label] of [[-1, '↑', 'Выше'], [1, '↓', 'Ниже']]) {
+                    const move = el('button', 'btn ghost', symbol);
+                    const next = index + offset;
+                    move.title = label;
+                    move.setAttribute('aria-label', 'Этап ' + (index + 1) + ' ' + label.toLowerCase());
+                    move.disabled = next < 0 || next >= rows.length;
+                    move.onclick = () => {
+                        [rows[index], rows[next]] = [rows[next], rows[index]];
+                        emit();
+                        draw();
+                    };
+                    actions.append(move);
+                }
+                const remove = el('button', 'btn ghost', 'Удалить');
+                remove.setAttribute('aria-label', 'Удалить этап ' + (index + 1));
+                remove.onclick = () => {
+                    rows.splice(index, 1);
+                    emit();
+                    draw();
+                };
+                actions.append(remove);
+                tr.append(actions);
+                body.append(tr);
+            });
+            table.append(head, body);
+            tableWrap.append(table);
+            box.append(tableWrap);
+            host.append(box);
+        }
+        const add = el('button', 'btn secondary', '＋ Добавить этап');
+        add.onclick = () => {
+            rows.push(['', '']);
+            emit();
+            draw();
+            host.querySelector('tr:last-child input')?.focus();
+        };
+        host.append(add);
+    }
+
+    function readRaw() {
+        rows = raw.value.trim() ? raw.value.split('|').map(stage => stage.split('-').map(limit => limit.trim())) : [];
+        const decimal = /^\+?(?:\d+\.?\d*|\.\d+)(?:[eE]\+?\d+)?$/;
+        if (rows.some(row => row.length !== 2 ||
+            row.some(limit => limit !== '' && (!decimal.test(limit) || !Number.isFinite(Number(limit)))))) {
+            rows = null;
+        }
+        draw();
+    }
+    raw.oninput = () => {
+        onChange(raw.value.trim() ? raw.value : null);
+        readRaw();
+    };
+    const manual = el('details', 'stage-ini');
+    manual.append(el('summary', '', 'Строка INI'), raw);
+    readRaw();
+    manual.open = rows === null;
+    wrap.append(host, manual);
+}
 function renderAllocation(wrap,f,current){let stages;try{stages=current?current.split('|').map(s=>s.split(';').filter(x=>x&&x!=='null').map(row=>{const p=row.split(':'),r=p[0].split('-');if(r.length!==2||p.length<2||p.length>7||[...r,...p.slice(1)].some(v=>v.trim()===''||!Number.isFinite(Number(v))))throw Error();return [r[0],r[1],...p.slice(1),...Array(7).fill('')].slice(0,8);})):[];}catch{const e=el('div','allocation-error','Не удалось построить таблицу из текущего значения. Его можно отредактировать в строке ниже, затем нажать «Построить таблицу».');wrap.append(e);stages=null;}const host=el('div');wrap.append(host);function emit(){const value=stages.map(rows=>rows.map(r=>{let p=r.slice(2);while(p.length>1&&p[p.length-1]==='')p.pop();return r[0]+'-'+r[1]+':'+p.map((v,i)=>i>0&&v===''?'0':v).join(':');}).join(';')).join('|');raw.value=value;setValue(f.id,value);}
 function draw(){host.replaceChildren();if(!stages)return;stages.forEach((rows,i)=>{const box=el('div','allocation-box'),header=el('div','allocation-header');header.append(el('strong','','Этап '+(i+1)));const del=el('button','btn ghost','Удалить этап');del.onclick=()=>{stages.splice(i,1);emit();draw();};header.append(del);const tableWrap=el('div','allocation-table-wrap'),table=el('table','allocation-table'),head=el('tr');['От, дней','До, дней','Доля, %','Позиция, %','Разница покупки','Рост продажи, %','Дни продажи','Доходность, %',''].forEach(x=>head.append(el('th','',x)));const thead=el('thead');thead.append(head);table.append(thead);const tbody=el('tbody');rows.forEach((row,j)=>{const tr=el('tr');row.forEach((v,k)=>{const td=el('td'),input=el('input','control');input.type='number';input.min='0';input.step='any';if(k===2||k===3)input.max='100';input.value=v;input.setAttribute('aria-label','Этап '+(i+1)+', строка '+(j+1)+': '+head.children[k].textContent);input.oninput=()=>{row[k]=input.value;emit();updateBar();};td.append(input);tr.append(td);});const td=el('td'),remove=el('button','btn ghost remove');remove.innerHTML=icon('trash');remove.title='Удалить интервал';remove.setAttribute('aria-label',remove.title);remove.onclick=()=>{rows.splice(j,1);emit();draw();};td.append(remove);tr.append(td);tbody.append(tr);});table.append(tbody);tableWrap.append(table);const bars=el('div','allocation-bars'),total=el('div','allocation-total');function updateBar(){bars.replaceChildren();rows.forEach((r,j)=>{const span=el('span');span.style.width=Math.max(0,Math.min(100,Number(r[2])||0))+'%';span.style.opacity=String(1-j*.12);bars.append(span);});const sum=rows.reduce((s,r)=>s+(Number(r[2])||0),0);total.textContent='Распределено '+prettyNumber(sum)+'% из 100%';total.style.color=sum>100?'#b55757':'';}updateBar();const add=el('button','btn ghost','+ Добавить интервал');add.onclick=()=>{rows.push(['5','90','0','2','','','','']);emit();draw();};box.append(header,tableWrap,bars,total,add);host.append(box);});const addStage=el('button','btn secondary','+ Добавить этап');addStage.onclick=()=>{stages.push([['5','365','100','2','','','','']]);emit();draw();};host.append(addStage);}
 const raw=el('textarea','control raw-allocation');raw.id='field-'+f.id;raw.value=current;raw.rows=2;raw.setAttribute('aria-label',f.label+' — строка INI');raw.oninput=()=>setValue(f.id,raw.value);const rebuild=el('button','btn ghost','Построить таблицу из строки');rebuild.onclick=()=>{setValue(f.id,raw.value);wrap.replaceWith(renderField(f));};draw();wrap.append(raw,rebuild);}
-function renderExtra(panel){panel.append(el('div','panel-title','Дополнительные параметры'),el('div','panel-subtitle','Поля, не вошедшие в основные разделы. Неизвестные ключи сохраняются без удаления.'));const known=new Set(allFields().map(f=>f.id));let count=0;for(const [section,opts] of Object.entries(state.doc.values)){const unknown=Object.entries(opts).filter(([k])=>!known.has(section+'.'+k));if(!unknown.length)continue;const box=sectionBox('['+section+']',++count,true);for(const [key] of unknown){const f={section,key,id:section+'.'+key,label:key,kind:['token','password','license_key','api_key','secret'].some(s=>key.toLowerCase().includes(s))?'secret':'text',default:''};box.body.append(renderField(f));}panel.append(box.d);}if(!count)panel.append(el('div','no-matches','Дополнительных параметров нет. Для добавления произвольного ключа используйте вкладку INI.'));}
+function renderExtra(panel){panel.append(el('div','panel-title','Дополнительные параметры'),el('div','panel-subtitle','Поля, не вошедшие в основные разделы. Неизвестные ключи сохраняются без удаления.'));const known=new Set(allFields().map(f=>f.id));known.add('client.broker_type_api');let count=0;for(const [section,opts] of Object.entries(state.doc.values)){const unknown=Object.entries(opts).filter(([k])=>!known.has(section+'.'+k));if(!unknown.length)continue;const box=sectionBox('['+section+']',++count,true);for(const [key] of unknown){const f={section,key,id:section+'.'+key,label:key,kind:['token','password','license_key','api_key','secret'].some(s=>key.toLowerCase().includes(s))?'secret':'text',default:''};box.body.append(renderField(f));}panel.append(box.d);}if(!count)panel.append(el('div','no-matches','Дополнительных параметров нет. Для добавления произвольного ключа используйте вкладку INI.'));}
 function filterFields(){const q=$('fieldSearch').value.trim().toLowerCase();document.querySelectorAll('#formPanel .field').forEach(e=>e.classList.toggle('hidden',!!q&&!e.dataset.search?.includes(q)));document.querySelectorAll('#formPanel details.section').forEach(e=>{const fields=[...e.querySelectorAll('.field')];const visible=fields.some(f=>!f.classList.contains('hidden'));e.classList.toggle('hidden',!!q&&!visible);if(q&&visible)e.open=true;});}
 function openDraftDialog(title, subtitle, action, name, source=null){
     state.newSource=source;
