@@ -40,6 +40,7 @@ FIELDS = {
 MAX_ROWS = 10000
 MAX_SNAPSHOTS = 2000
 POSTGRES_DRIVER_ARCHIVE = "algobond_postgresql.zip"
+DEMO_PROFILE = ("demo", "sample")
 
 
 def safe_value(value):
@@ -388,6 +389,65 @@ def open_project_provider(project, mode, name):
     return provider, cfg
 
 
+
+def open_demo_provider():
+    """Create synthetic snapshots in an isolated, in-memory SQLite database."""
+    connection = sqlite3.connect(":memory:")
+    try:
+        identity_columns = (
+            "client_id TEXT, login TEXT, server TEXT, company TEXT, currency TEXT, "
+            "type_account TEXT, name TEXT, date_record TEXT"
+        )
+        connection.executescript(f"""
+            CREATE TABLE AccountInfo({identity_columns}, equity NUMERIC, balance NUMERIC,
+                free_margin NUMERIC, assets NUMERIC, profit NUMERIC);
+            CREATE TABLE SymbolsInfo({identity_columns}, symbol TEXT, shortname TEXT,
+                boardid TEXT, volume NUMERIC, price_open NUMERIC, price_current NUMERIC,
+                profit NUMERIC, estimate NUMERIC);
+            CREATE TABLE PlanningSymbolInfo({identity_columns}, symbol TEXT, shortname TEXT,
+                boardid TEXT, matdate TEXT, nextcoupon TEXT, count NUMERIC, couponpercent NUMERIC,
+                leftdays NUMERIC, outcome NUMERIC, income NUMERIC);
+        """)
+        identity = ("demo", "demo", "Демо", "AlgoBond", "RUB", "Bonds", "Демо-портфель")
+        bonds = (
+            ("DEMO-OFZ", "ОФЗ · пример", "TQOB", 22, 980, 995, 90, 8.5),
+            ("DEMO-CORP", "Корпоративная · пример", "TQCB", 14, 975, 1010, 180, 12.0),
+            ("DEMO-HY", "ВДО · пример", "TQIR", 7, 950, 985, 360, 16.0),
+        )
+        today = date.today()
+        for offset in range(7, -1, -1):
+            day = today - timedelta(days=offset)
+            base = (*identity, f"{day.isoformat()} 18:00:00")
+            cash = 5200
+            assets = profit = 0
+            for symbol, name, board, lots, price_open, price, days, rate in bonds:
+                current = price - offset
+                position_value = lots * current
+                position_profit = lots * (current - price_open)
+                assets += position_value
+                profit += position_profit
+                connection.execute(
+                    "INSERT INTO SymbolsInfo VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (*base, symbol, name, board, lots, price_open, current, position_profit, position_value),
+                )
+                maturity = today + timedelta(days=days)
+                next_coupon = today + timedelta(days=min(28, days))
+                connection.execute(
+                    "INSERT INTO PlanningSymbolInfo VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (*base, symbol, name, board, maturity.isoformat(), next_coupon.isoformat(),
+                     lots, rate, (maturity - day).days, lots * 1000, round(lots * 1000 * rate / 200, 2)),
+                )
+            connection.execute("INSERT INTO AccountInfo VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                               (*base, assets + cash, cash, cash, assets, profit))
+        connection.commit()
+        return SqlReader(connection, ("PRAGMA query_only=ON", "BEGIN")), SimpleNamespace(
+            database_type="sqlite3", database_name="demo", client_id="demo", login="demo", broker_name="",
+        )
+    except Exception:
+        connection.close()
+        raise
+
+
 class MonitorService:
     def __init__(self, store, timeout=40):
         self.store = store
@@ -398,7 +458,8 @@ class MonitorService:
         if not isinstance(payload, dict) or payload.get("action") not in ("catalog", "snapshot"):
             raise editor.EditorError("Неизвестный запрос мониторинга.")
         mode, name = payload.get("mode"), payload.get("name")
-        self.store.read(mode, name)  # Validate mode, filename and confinement.
+        if (mode, name) != DEMO_PROFILE:
+            self.store.read(mode, name)  # Validate mode, filename and confinement.
         for key in ("account", "date", "before", "at"):
             value = payload.get(key, "")
             if not isinstance(value, str) or len(value) > 100:
@@ -440,19 +501,24 @@ def worker_main(argv=None):
     provider = None
     try:
         with contextlib.redirect_stdout(sys.stderr):
-            provider, cfg = open_project_provider(args.project.resolve(), payload.get("mode"), payload.get("name"))
+            profile = (payload.get("mode"), payload.get("name"))
+            demo = profile == DEMO_PROFILE
+            provider, cfg = open_demo_provider() if demo else open_project_provider(args.project.resolve(), *profile)
             reader = PortfolioReader(provider, cfg)
             if payload.get("action") == "catalog":
                 result = reader.catalog()
             elif payload.get("action") == "snapshot":
                 result = reader.snapshot(payload.get("account"), payload.get("date", ""), payload.get("before", ""), payload.get("at", ""))
-                from algobond_orders import readOrdersSnapshot
-                historical=any(payload.get(key) for key in ('date','before','at'))
-                orders=readOrdersSnapshot(args.project,cfg.login,cfg.broker_name,result['selected_date'] if historical else '')
-                result['orders']=orders['orders']
-                result['source_dates']['orders']=orders['updated_at']
-                if orders['warning']:result['warnings'].append(orders['warning'])
-                result['warnings'].append('Заявки: локальный журнал последней проверки торговым процессом. Обновление страницы не запрашивает брокера.')
+                if demo:
+                    result["orders"] = []
+                else:
+                    from algobond_orders import readOrdersSnapshot
+                    historical=any(payload.get(key) for key in ('date','before','at'))
+                    orders=readOrdersSnapshot(args.project,cfg.login,cfg.broker_name,result['selected_date'] if historical else '')
+                    result['orders']=orders['orders']
+                    result['source_dates']['orders']=orders['updated_at']
+                    if orders['warning']:result['warnings'].append(orders['warning'])
+                    result['warnings'].append('Заявки: локальный журнал последней проверки торговым процессом. Обновление страницы не запрашивает брокера.')
             else:
                 raise editor.EditorError("Неизвестное действие.")
     except editor.EditorError as exc:

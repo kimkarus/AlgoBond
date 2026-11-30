@@ -43,6 +43,7 @@
 <div class="content">
   <section id="homeView">
     <div class="hero"><div><div class="eyebrow">ПОРТФЕЛЬ ПОД КОНТРОЛЕМ</div><h2>Все инструменты рядом</h2><p>Смотрите сохранённое состояние счёта, возвращайтесь к истории портфеля и управляйте конфигурациями AlgoBond в одном пространстве.</p></div></div>
+    <a class="btn primary" href="/monitor?demo=1">Открыть демо-портфель</a>
     <div class="section-title"><h2>Выберите раздел</h2></div>
     <div class="cards">
       <article class="card feature-card"><div class="tile-icon"><svg viewBox="0 0 24 24"><path d="M3 4v16h18M7 15l4-5 4 3 6-8"/></svg></div><h3>Мониторинг портфеля</h3><p>Последний снимок, история счёта, состав портфеля и график погашений. Подключение к базе выбранного профиля.</p><a class="btn primary" href="/monitor">Открыть мониторинг <span aria-hidden="true">↗</span></a></article>
@@ -55,6 +56,7 @@
     <div class="info-strip">«Текущий портфель» — последний снимок, записанный в базу. Дата снимка всегда показана в мониторинге. Обновление страницы перечитывает базу.</div>
   </section>
   <section id="monitorView" class="hidden">
+    <div id="demoNotice" class="alert info hidden">Демо-портфель с условными данными. <a href="/monitor">Мои портфели</a></div>
     <div class="connection-toolbar"><button class="btn quiet hidden" id="connectionToggle" aria-controls="connectionPanel" aria-expanded="false">⚙ Подключение</button><span id="compactProgress" class="small muted"></span></div>
     <div class="monitor-layout" id="monitorLayout">
       <aside class="card connect-card" id="connectionPanel">
@@ -72,6 +74,7 @@
           <p id="connectionProgress" class="source-badge" role="status"></p>
           <div id="accountPicker"><label class="label" for="account">Счёт в базе</label><select id="account" class="input" disabled><option value="">Сначала подключитесь</option></select><p id="accountHint" class="source-badge">В списке отображаются только счета с login из выбранной конфигурации.</p></div>
           <a class="btn quiet" href="/editor">Редактировать конфигурации ↗</a>
+          <a class="btn quiet" href="/monitor?demo=1">Открыть демо-портфель</a>
         </div></div>
       </aside>
       <div class="monitor-pane"><div id="globalError" class="alert error hidden" role="alert"></div><div id="catalogMessage" class="alert info hidden" role="status"></div>
@@ -115,7 +118,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const fragment=new URLSearchParams(location.hash.slice(1));
-if(fragment.get('token')){sessionStorage.setItem('algobond.editor.token',fragment.get('token'));history.replaceState(null,'',location.pathname);}
+if(fragment.get('token')){sessionStorage.setItem('algobond.editor.token',fragment.get('token'));history.replaceState(null,'',location.pathname+location.search);}
 const token=sessionStorage.getItem('algobond.editor.token')||'';
 const S={profiles:[],mode:'monitoring',selection:'one',views:new Map(),colors:new Map(),picks:{monitoring:{name:'',search:''},trading:{name:'',search:''},mixed:{name:'',search:''}},view:null};
 const labels={sqlite3:'SQLite · algobond.db',postgresql:'PostgreSQL',clickhouse:'ClickHouse'};
@@ -148,10 +151,10 @@ function activateProfile(name){
 function paintView(){
   hideChartTooltip();
   const view=S.view,catalog=view?.catalog;
-  const all=view?.kind==='all',collapsed=!!view?.collapsed;
+  const all=view?.kind==='all',demo=view?.mode==='demo',collapsed=demo||!!view?.collapsed;
   $('monitorLayout').classList.toggle('connection-collapsed',collapsed);
   $('connectionPanel').classList.toggle('hidden',collapsed);
-  $('connectionToggle').classList.toggle('hidden',!collapsed);
+  $('connectionToggle').classList.toggle('hidden',!collapsed||demo);
   $('connectionToggle').textContent='⚙ Подключение';$('connectionToggle').title=scopeLabel(S.mode)+' · '+(all?'все конфигурации':view?.name||'выбор профиля');
   $('connectionToggle').setAttribute('aria-expanded',String(!collapsed));
   $('collapseConnection').disabled=!view?.data;
@@ -250,7 +253,7 @@ function changeMode(mode){
   fillProfiles();
 }
 function setSelection(kind){if(!['one','all'].includes(kind))return;S.selection=kind;document.querySelectorAll('[data-selection]').forEach(b=>{const active=b.dataset.selection===kind;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});fillProfiles();}
-function profileHint(){const view=S.view;if(view?.kind==='all'){const total=scopeProfiles(view.scope).length,count=eligibleProfiles(view.scope).length;$('profileHint').textContent=`Конфигураций с базой: ${count} из ${total}. Для каждого файла используется его login. Поиск по имени этот набор не ограничивает.`;$('connect').disabled=view.busy||!count;return;}const p=S.profiles.find(p=>p.mode===view?.mode&&p.name===view?.name);$('profileHint').textContent=p?`${p.broker} · ${labels[p.database_type]||p.database_type} · ${p.active?'активен':'неактивен'}`:'Для мониторинга нужна секция [database].';$('connect').disabled=!!view?.busy||!p?.has_database||!!p?.error;}
+function profileHint(){const view=S.view;if(view?.mode==='demo')return;if(view?.kind==='all'){const total=scopeProfiles(view.scope).length,count=eligibleProfiles(view.scope).length;$('profileHint').textContent=`Конфигураций с базой: ${count} из ${total}. Для каждого файла используется его login. Поиск по имени этот набор не ограничивает.`;$('connect').disabled=view.busy||!count;return;}const p=S.profiles.find(p=>p.mode===view?.mode&&p.name===view?.name);$('profileHint').textContent=p?`${p.broker} · ${labels[p.database_type]||p.database_type} · ${p.active?'активен':'неактивен'}`:'Для мониторинга нужна секция [database].';$('connect').disabled=!!view?.busy||!p?.has_database||!!p?.error;}
 function baseRequest(action,view){return {action,mode:view.mode,name:view.name};}
 async function readSnapshot(view,date,before,ticket){
   const account=view.account;
@@ -559,5 +562,28 @@ document.querySelectorAll('[data-table]').forEach(b=>b.onclick=()=>{if(!S.view)r
 $('tableSearch').oninput=()=>{if(!S.view)return;S.view.tableSearch=$('tableSearch').value;S.view.page=0;renderTable();};
 $('prevPage').onclick=()=>{S.view.page--;renderTable();};$('nextPage').onclick=()=>{S.view.page++;renderTable();};
 window.addEventListener('resize',hideChartTooltip);document.addEventListener('scroll',hideChartTooltip,true);document.addEventListener('keydown',e=>{if(e.key==='Escape')hideChartTooltip();});
-async function init(){navigate();if(location.pathname==='/about')return;if(location.pathname==='/logs'){await showLog(logKind);return;}try{const data=await api('/api/profiles');S.profiles=data.profiles;$('monitorCount').textContent=S.profiles.filter(p=>p.mode==='monitoring').length;$('tradingCount').textContent=S.profiles.filter(p=>p.mode==='trading').length;$('dbCount').textContent=S.profiles.filter(p=>p.has_database).length;fillProfiles();}catch(e){alertBox('globalError',e.message);$('homeView').append(node('div','alert error',e.message));$('connect').disabled=true;}}init();
+async function init(){
+  navigate();
+  if(location.pathname==='/about')return;
+  if(location.pathname==='/logs'){await showLog(logKind);return;}
+  if(location.pathname==='/monitor'&&new URLSearchParams(location.search).get('demo')==='1'){
+    $('demoNotice').classList.remove('hidden');
+    S.view=newView('demo','sample');
+    await connect();
+    return;
+  }
+  try{
+    const data=await api('/api/profiles');
+    S.profiles=data.profiles;
+    $('monitorCount').textContent=S.profiles.filter(p=>p.mode==='monitoring').length;
+    $('tradingCount').textContent=S.profiles.filter(p=>p.mode==='trading').length;
+    $('dbCount').textContent=S.profiles.filter(p=>p.has_database).length;
+    fillProfiles();
+  }catch(e){
+    alertBox('globalError',e.message);
+    $('homeView').append(node('div','alert error',e.message));
+    $('connect').disabled=true;
+  }
+}
+init();
 </script></body></html>

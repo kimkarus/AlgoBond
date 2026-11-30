@@ -1,7 +1,10 @@
 @echo off
 setlocal
-set "ALGOBOND_PYTHON=%~dp0.venv\Scripts\python.exe"
 set "ALGOBOND_PYTHON_OPTIONS="
+set "ALGOBOND_PYTHON=%~dp0runtime\python.exe"
+if exist "%ALGOBOND_PYTHON%" goto run
+
+set "ALGOBOND_PYTHON=%~dp0.venv\Scripts\python.exe"
 if exist "%ALGOBOND_PYTHON%" goto run
 
 set "ALGOBOND_PYTHON=py"
