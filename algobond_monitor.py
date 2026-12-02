@@ -18,7 +18,7 @@ import subprocess
 import sys
 import threading
 from datetime import date, datetime, timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from http.client import HTTPConnection
 from pathlib import Path
 from types import SimpleNamespace
@@ -41,6 +41,7 @@ MAX_ROWS = 10000
 MAX_SNAPSHOTS = 2000
 POSTGRES_DRIVER_ARCHIVE = "algobond_postgresql.zip"
 DEMO_PROFILE = ("demo", "sample")
+BOND_BOARDS = {"TQOB", "TQCB", "TQIR"}
 
 
 def safe_value(value):
@@ -67,6 +68,46 @@ def identity_text(value):
 
 def public_account(account):
     return {key: value for key, value in account.items() if not key.startswith("_")}
+
+
+def notification_threshold(value):
+    if type(value) not in (int, float) or not 0 < value <= 100:
+        raise editor.EditorError("Порог снижения должен быть больше 0 и не больше 100%.")
+    return Decimal(str(value))
+
+
+def positive_decimal(value):
+    try:
+        number = Decimal(str(value))
+    except InvalidOperation:
+        return None
+    return number if number.is_finite() and number > 0 else None
+
+
+def snapshot_day(value):
+    try:
+        return date.fromisoformat(identity_text(value)[:10])
+    except ValueError:
+        return None
+
+
+def bond_prices(rows, planned_bonds):
+    prices = {}
+    for row in rows:
+        symbol = identity_text(row.get("symbol"))
+        board = identity_text(row.get("boardid")).upper()
+        if symbol in ("", "0") or (symbol not in planned_bonds and board not in BOND_BOARDS):
+            continue
+        if positive_decimal(row.get("volume")) is None:
+            continue
+        price = positive_decimal(row.get("price_current"))
+        quote = (board, price) if price is not None else None
+        if symbol in prices and prices[symbol] != quote:
+            # Repeated identical rows are common. Conflicting quotes are ambiguous.
+            prices[symbol] = None
+        else:
+            prices[symbol] = quote
+    return prices
 
 
 def sql_literal(value, dialect):
@@ -185,7 +226,7 @@ class PortfolioReader:
         rows = self.query(sql)
         return [safe_value(r[0]) for r in rows[:MAX_SNAPSHOTS]], len(rows) > MAX_SNAPSHOTS
 
-    def asof_rows(self, table, account, cutoff, preferred=None):
+    def asof_rows(self, table, account, cutoff, preferred=None, *, inclusive=True):
         cols = self.columns[table]
         if not {*IDENTITY, "date_record"}.issubset(cols):
             return [], None, False
@@ -193,7 +234,8 @@ class PortfolioReader:
         if table!="AccountInfo" and preferred is not None:
             predicate += " AND "+self.currency_where(account,preferred.get("currency"))
         cutoff_sql = sql_literal(cutoff, self.dialect)
-        latest = self.query(f"SELECT MAX(date_record) FROM {self.table(table)} WHERE {predicate} AND date_record<={cutoff_sql}")
+        comparison = "<=" if inclusive else "<"
+        latest = self.query(f"SELECT MAX(date_record) FROM {self.table(table)} WHERE {predicate} AND date_record{comparison}{cutoff_sql}")
         stamp = latest[0][0] if latest and latest[0] else None
         if stamp in (None, "", r"\N"):
             return [], None, False
@@ -209,6 +251,75 @@ class PortfolioReader:
         sql = f"SELECT {','.join(fields)} FROM {self.table(table)} WHERE {predicate} AND date_record={sql_literal(safe_value(stamp), self.dialect)} ORDER BY {ordering} LIMIT {MAX_ROWS+1}"
         rows = self.records(table, sql, fields)
         return rows[:MAX_ROWS], safe_value(stamp), len(rows) > MAX_ROWS
+
+    def notifications(self, key="", threshold=5, *, today=None):
+        threshold = notification_threshold(threshold)
+        accounts = self.accounts()
+        account = next((a for a in accounts if a["id"] == key), None) if key else next(iter(accounts), None)
+        if key and account is None:
+            raise editor.EditorError("Счет недоступен для login выбранной конфигурации.", 404)
+        cutoff = account["latest"] if account else None
+        if not cutoff:
+            return dict(account=None, snapshot_at=None, events=[], warnings=["Для этой конфигурации пока нет снимков счета."])
+
+        positions, stamp, positions_limited = self.asof_rows("SymbolsInfo", account, cutoff, account)
+        planning, planning_stamp, planning_limited = self.asof_rows("PlanningSymbolInfo", account, cutoff, account)
+        previous, previous_stamp, previous_limited = (
+            self.asof_rows("SymbolsInfo", account, stamp, account, inclusive=False) if stamp else ([], None, False)
+        )
+        planned_bonds = {
+            identity_text(row.get("symbol")) for row in planning if snapshot_day(row.get("matdate"))
+        }
+        current_prices = bond_prices(positions, planned_bonds)
+        previous_prices = bond_prices(previous, planned_bonds)
+        holdings = {
+            identity_text(row.get("symbol")): row
+            for row in positions
+            if identity_text(row.get("symbol")) not in ("", "0") and positive_decimal(row.get("volume"))
+        }
+
+        alerts = []
+        compared = 0
+        for symbol, quote in current_prices.items():
+            earlier_quote = previous_prices.get(symbol)
+            if quote is None or earlier_quote is None or quote[0] != earlier_quote[0]:
+                continue
+            compared += 1
+            price, previous_price = quote[1], earlier_quote[1]
+            decline = (previous_price - price) * 100 / previous_price
+            if decline >= threshold:
+                row = holdings[symbol]
+                label = identity_text(row.get("shortname"))
+                alerts.append(dict(kind="price_drop", at=stamp, compared_at=previous_stamp, symbol=symbol,
+                                   name=label if label and label != "0" else symbol, decline=float(decline)))
+        alerts.sort(key=lambda event: (-event["decline"], event["symbol"]))
+        events = alerts[:50]
+        warnings = []
+        if len(alerts) > 50:
+            warnings.append("Показаны 50 самых сильных снижений цены.")
+        if compared:
+            events.append(dict(kind="portfolio_check", at=stamp, compared_at=previous_stamp,
+                               compared=compared, alerts=len(alerts)))
+        else:
+            warnings.append("Для сравнения нужны цены одних и тех же облигаций в двух снимках портфеля.")
+
+        today = today if today is not None else date.today()
+        coupons = {}
+        for row in planning:
+            symbol = identity_text(row.get("symbol"))
+            due = snapshot_day(row.get("nextcoupon"))
+            maturity = snapshot_day(row.get("matdate"))
+            if symbol not in holdings or not due or not maturity or not today <= due <= maturity:
+                continue
+            label = identity_text(row.get("shortname"))
+            coupons[(due, symbol)] = dict(kind="coupon_due", at=planning_stamp, date=due.isoformat(),
+                                          symbol=symbol, name=label if label and label != "0" else symbol)
+        events.extend(coupons[key] for key in sorted(coupons)[:10])
+        if len(coupons) > 10:
+            warnings.append("Показаны 10 ближайших купонов по графику.")
+        if positions_limited or planning_limited or previous_limited:
+            warnings.append("Количество строк в снимке превышает лимит чтения. Проверка охватывает доступные строки.")
+        return dict(account=public_account(account), snapshot_at=cutoff, events=events, warnings=warnings)
 
     def snapshot(self, key, when="", before="", at=""):
         if sum(bool(value) for value in (when, before, at)) > 1:
@@ -422,6 +533,8 @@ def open_demo_provider():
             assets = profit = 0
             for symbol, name, board, lots, price_open, price, days, rate in bonds:
                 current = price - offset
+                if symbol == "DEMO-HY" and offset == 0:
+                    current = 932
                 position_value = lots * current
                 position_profit = lots * (current - price_open)
                 assets += position_value
@@ -455,8 +568,10 @@ class MonitorService:
         self.slots = threading.BoundedSemaphore(2)
 
     def run(self, payload):
-        if not isinstance(payload, dict) or payload.get("action") not in ("catalog", "snapshot"):
+        if not isinstance(payload, dict) or payload.get("action") not in ("catalog", "snapshot", "notifications"):
             raise editor.EditorError("Неизвестный запрос мониторинга.")
+        if payload["action"] == "notifications":
+            notification_threshold(payload.get("threshold", 5))
         mode, name = payload.get("mode"), payload.get("name")
         if (mode, name) != DEMO_PROFILE:
             self.store.read(mode, name)  # Validate mode, filename and confinement.
@@ -507,6 +622,8 @@ def worker_main(argv=None):
             reader = PortfolioReader(provider, cfg)
             if payload.get("action") == "catalog":
                 result = reader.catalog()
+            elif payload.get("action") == "notifications":
+                result = reader.notifications(payload.get("account", ""), payload.get("threshold", 5))
             elif payload.get("action") == "snapshot":
                 result = reader.snapshot(payload.get("account"), payload.get("date", ""), payload.get("before", ""), payload.get("at", ""))
                 if demo:

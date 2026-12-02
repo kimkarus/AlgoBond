@@ -48,6 +48,7 @@ ACTIONS = {
     "program": dict(title="Запуск программы целиком", script="start_algobond_full.py", code=-1, folder="trading", file_scope=True,
                      description="Запускает выбранную сборку AlgoBond целиком. Для demo используются её демонстрационная последовательность и вопросы в отдельной консоли."),
 }
+PAUSABLE_TRADING_ACTIONS = {"trading", "rebalancing", "degradating"}
 EDITIONS = {key:dict(key=key, title=key.upper(), executable='start_algobond_'+key+'.exe',
                     interactive=key=='demo') for key in ('demo','full','ofz','trial','trial_180','monitor')}
 
@@ -229,6 +230,33 @@ class JobManager:
         if not path.resolve().is_relative_to(self.project) or path.is_symlink():
             raise JobError("Перенаправленная папка автозапусков не поддерживается.", 403)
         return path
+
+    def trading_pause_lock(self):
+        return FileLease(self.safe("locks/trading_pause.lock"), 5)
+
+    def trading_paused(self):
+        try:
+            self.safe("trading_paused").stat()
+        except FileNotFoundError:
+            return False
+        return True
+
+    def set_trading_paused(self, paused):
+        with self.trading_pause_lock():
+            marker = self.safe("trading_paused")
+            if paused:
+                marker.touch()
+            else:
+                marker.unlink(missing_ok=True)
+
+    def restore_trading(self, clear_close_all):
+        with self.trading_pause_lock():
+            marker = self.safe("trading_paused")
+            # Leave the pause in place if a profile update fails.
+            marker.touch()
+            cleared = clear_close_all()
+            marker.unlink()
+            return cleared
 
     def definition_path(self, identity):
         return self.safe("jobs/" + job_id(identity) + ".json")
@@ -795,24 +823,34 @@ class JobManager:
         try:
             job=self.read(identity)
             if not manual and not job['enabled']:return dict(skipped=True,reason='disabled')
-            self.normalize(job);self.ensure_local_paths(job);launch=self.launch(job)
-            started = now()
-            log.parent.mkdir(parents=True, exist_ok=True)
-            self.write_status(identity,running=True,started_at=started,finished_at=None,exit_code=None,log=name,manual=manual,error=None)
+            action = job["action"]
+            pausable = not manual and (
+                action in PAUSABLE_TRADING_ACTIONS
+                or action == "program" and job.get("edition") not in ("demo", "monitor")
+            )
             try:
-                with log.open('ab') as stream:
-                    if launch['interactive']:
-                        stream.write('DEMO запускается в отдельной консоли. Ответы вводятся в её окне; вывод программы остаётся в консоли.\n'.encode('utf-8'));stream.flush()
-                    process=subprocess.Popen(self.command(job,target=False),cwd=self.project,
-                        stdin=None if launch['interactive'] else subprocess.DEVNULL,
-                        stdout=None if launch['interactive'] else stream,stderr=None if launch['interactive'] else subprocess.STDOUT,
-                        creationflags=getattr(subprocess,'CREATE_NEW_CONSOLE',0) if launch['interactive'] else getattr(subprocess,'CREATE_NO_WINDOW',0),
-                        start_new_session=os.name!='nt',env=dict(os.environ,PYTHONIOENCODING='utf-8',PYTHONUNBUFFERED='1'))
-                    # A transient status-file error must not release the job lock
-                    # while its trading process is still running.
-                    with contextlib.suppress(OSError,JobError):
-                        self.write_status(identity,pid=process.pid,runner_pid=os.getpid())
-                    code=process.wait()
+                # Serialize the pause switch and process creation, then release
+                # the pause lock while the child runs.
+                with self.trading_pause_lock() if pausable else contextlib.nullcontext():
+                    if pausable and self.trading_paused():
+                        return dict(skipped=True, reason="trading_paused")
+                    self.normalize(job);self.ensure_local_paths(job);launch=self.launch(job)
+                    started = now()
+                    log.parent.mkdir(parents=True, exist_ok=True)
+                    self.write_status(identity,running=True,started_at=started,finished_at=None,exit_code=None,log=name,manual=manual,error=None)
+                    with log.open('ab') as stream:
+                        if launch['interactive']:
+                            stream.write('DEMO запускается в отдельной консоли. Ответы вводятся в её окне; вывод программы остаётся в консоли.\n'.encode('utf-8'));stream.flush()
+                        process=subprocess.Popen(self.command(job,target=False),cwd=self.project,
+                            stdin=None if launch['interactive'] else subprocess.DEVNULL,
+                            stdout=None if launch['interactive'] else stream,stderr=None if launch['interactive'] else subprocess.STDOUT,
+                            creationflags=getattr(subprocess,'CREATE_NEW_CONSOLE',0) if launch['interactive'] else getattr(subprocess,'CREATE_NO_WINDOW',0),
+                            start_new_session=os.name!='nt',env=dict(os.environ,PYTHONIOENCODING='utf-8',PYTHONUNBUFFERED='1'))
+                # A transient status-file error must not release the job lock
+                # while its trading process is still running.
+                with contextlib.suppress(OSError,JobError):
+                    self.write_status(identity,pid=process.pid,runner_pid=os.getpid())
+                code=process.wait()
                 self.write_status(identity,running=False,finished_at=now(),exit_code=code)
                 return dict(exit_code=code,log=name)
             except OSError as error:

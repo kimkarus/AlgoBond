@@ -26,6 +26,7 @@ WORKSPACE_LINKS = (
     ("/monitor", "navMonitor", "Мониторинг", '<path d="M3 4v16h18M7 15l4-5 4 3 6-8"/>'),
     ("/autostart", "navAutostart", "Автозапуски", '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
     ("/editor", "navEditor", "Конфигурации", '<path d="M5 3h9l5 5v13H5ZM14 3v6h5M8 13h8M8 17h6"/>'),
+    ("/notifications", "navNotifications", "Уведомления", '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>'),
     ("/logs", "navLogs", "Логи", '<path d="M5 3h14v18H5ZM8 8h8M8 12h8M8 16h5"/>'),
     ("/about", "navAbout", "О программе", '<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v2"/>'),
 )
@@ -77,16 +78,21 @@ class DashboardHandler(editor.EditorHandler):
         route = urlsplit(self.path).path
         if route == '/autostart' or route.startswith('/api/autostart/'):
             return self.autostart_get()
-        if route not in ("/", "/monitor", "/logs", "/about", "/editor", "/api/profiles", "/api/logs"):
+        if route not in ("/", "/monitor", "/notifications", "/logs", "/about", "/editor", "/api/profiles", "/api/logs", "/api/trading/control"):
             return super().do_GET()
         try:
             self.trusted(api=route.startswith("/api/"))
-            if route in ("/", "/monitor", "/logs", "/about"):
+            if route in ("/", "/monitor", "/notifications", "/logs", "/about"):
                 page = (HERE / "dashboard.html").read_text(encoding="utf-8")
                 page = render_workspace_page(page, route, self.server.nonce)
                 if route == "/about":
                     page = page.replace("<!-- ABOUT_GUIDE -->", load_about_guide(HERE), 1)
                 self.respond(page, kind="text/html; charset=utf-8")
+            elif route == "/api/trading/control":
+                profiles = self.server.store.files("trading", trading_controls=True)
+                self.respond(dict(paused=self.server.autostart.trading_paused(),
+                                  profiles=[profile for profile in profiles
+                                            if not profile["error"] and (profile["active"] or profile["close_all"])]))
             elif route == "/api/logs":
                 kind = parse_qs(urlsplit(self.path).query).get("kind", [""])[0]
                 if kind not in LOG_FILES:
@@ -110,7 +116,7 @@ class DashboardHandler(editor.EditorHandler):
                             item["error"] = True
                         profiles.append(item)
                 self.respond(dict(profiles=profiles))
-        except editor.EditorError as exc:
+        except (editor.EditorError, JobError) as exc:
             self.respond(dict(error=str(exc)), exc.status)
         except OSError as error:
             log_failure(logging.getLogger(__name__), "Не удалось прочитать файлы приложения", error)
@@ -119,7 +125,7 @@ class DashboardHandler(editor.EditorHandler):
     def do_POST(self):
         if self.path.startswith('/api/autostart/'):
             return self.autostart_post()
-        if self.path != "/api/monitor":
+        if self.path not in ("/api/monitor", "/api/trading/control"):
             return super().do_POST()
         try:
             self.trusted(api=True)
@@ -136,11 +142,34 @@ class DashboardHandler(editor.EditorHandler):
                 payload = json.loads(self.rfile.read(size))
             except (ValueError, UnicodeDecodeError):
                 raise editor.EditorError("Некорректный JSON.") from None
-            self.respond(self.server.monitor.run(payload))
-        except editor.EditorError as exc:
+            if self.path == "/api/trading/control":
+                self.respond(self.trading_control(payload))
+            else:
+                self.respond(self.server.monitor.run(payload))
+        except (editor.EditorError, JobError) as exc:
             self.respond(dict(error=str(exc)), exc.status)
-        except OSError:
-            self.respond(dict(error="Не удалось запустить процесс чтения базы."), 500)
+        except OSError as error:
+            if self.path == "/api/trading/control":
+                log_failure(logging.getLogger(__name__), "Не удалось сохранить управление торговлей", error)
+                self.respond(dict(error="Не удалось сохранить изменение. Проверьте доступ к папке проекта."), 500)
+            else:
+                self.respond(dict(error="Не удалось запустить процесс чтения базы."), 500)
+
+    def trading_control(self, payload):
+        if not isinstance(payload, dict) or payload.get("confirmed") is not True:
+            raise editor.EditorError("Подтвердите действие в диалоге управления торговлей.")
+        action = payload.get("action")
+        manager, store = self.server.autostart, self.server.store
+        if action == "pause":
+            manager.set_trading_paused(True)
+            return dict(paused=True)
+        if action == "resume":
+            cleared = manager.restore_trading(store.clear_close_all)
+            return dict(paused=False, cleared_close_all=cleared)
+        if action == "close_all":
+            with manager.trading_pause_lock():
+                return store.set_close_all(payload.get("name"), payload.get("version"), True)
+        raise editor.EditorError("Неизвестное действие управления торговлей.")
 
     def autostart_get(self):
         try:
@@ -160,7 +189,8 @@ class DashboardHandler(editor.EditorHandler):
                                                 windows_python=local_python if system == 'windows' else str(manager.project/'.venv/Scripts/python.exe'),
                                                 linux_project='/opt/algobond'),
                                   notes=['Windows: текущий пользователь, Interactive/Limited; требуется вход пользователя в систему.', 'Linux: crontab текущего пользователя; cron должен быть установлен.', 'Пакет ZIP содержит install, run, enable, disable, remove и status для выбранной ОС.']))
-            elif route=='/api/autostart/jobs':self.respond(dict(jobs=manager.list()))
+            elif route=='/api/autostart/jobs':
+                self.respond(dict(jobs=manager.list(), trading_paused=manager.trading_paused()))
             elif route=='/api/autostart/package':
                 identity=parse_qs(urlsplit(self.path).query).get('id',[''])[0]
                 self.respond(manager.package(identity),kind='application/zip')
@@ -206,7 +236,7 @@ def main(argv=None, initial_view="home"):
     parser.add_argument("--project", type=Path, default=HERE)
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--no-browser", action="store_true")
-    parser.add_argument("--view", choices=("home", "monitor", "autostart", "logs", "about"), default=initial_view,
+    parser.add_argument("--view", choices=("home", "monitor", "autostart", "notifications", "logs", "about"), default=initial_view,
                         help="Начальный раздел веб-интерфейса")
     args = parser.parse_args(argv)
     project = args.project.resolve()

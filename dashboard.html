@@ -13,6 +13,15 @@
 .chart-tooltip .tooltip-label{display:flex;align-items:center;gap:4px}.chart-tooltip .account-dot{display:inline-block}.legend-items{max-height:110px;overflow:auto}
 .filter-heading,.connection-toolbar{flex-wrap:wrap}.chart-tooltip .tooltip-label>span{font-size:10px;font-weight:500;white-space:normal}
 .log-card{padding:20px}.log-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.log-tabs{max-width:100%;flex-wrap:wrap}.log-meta{color:var(--muted);margin:16px 0 10px}.log-output{margin:0;padding:14px 16px;border:1px solid var(--line);border-radius:8px;background:var(--paper);white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;min-height:200px;max-height:65vh;font:13px/1.55 'Cascadia Mono',Consolas,monospace}
+.notification-controls{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;padding:18px}
+.notification-field{display:grid;gap:6px;min-width:0;font-weight:600}
+.notification-profile{flex:1 1 280px;max-width:480px}.notification-field .input{min-width:0;width:100%}
+.notification-threshold{width:145px}
+.notification-feed{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:10px}
+.notification-card{border-left:4px solid var(--green);padding:14px 18px;overflow-wrap:anywhere}
+.notification-card.price_drop{border-left-color:#c87937}.notification-card.coupon_due{border-left-color:#678aaa}
+.notification-card header{display:flex;justify-content:space-between;align-items:baseline;gap:8px 16px;flex-wrap:wrap}
+.notification-card h2{font-size:16px;margin:0}.notification-card p{margin:6px 0 0;line-height:1.45}
 .about-guide{max-width:1080px;margin-inline:auto;font-size:14px;line-height:1.65;overflow-wrap:anywhere}
 .about-guide h2{margin:28px 0 12px;padding-top:18px;border-top:1px solid var(--line);font-size:20px}
 .about-guide h2:first-child{margin-top:0;padding-top:0;border:0}
@@ -30,18 +39,49 @@
 @media(min-width:1101px){.cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:900px){.nav{flex-wrap:wrap}.nav a{gap:6px}.nav svg{width:16px;height:16px;flex:none}}
 @media(max-width:600px){.sidebar .brand{float:none;margin-bottom:8px}.nav{justify-content:flex-start;min-height:0}}
+.notice-actions{display:flex;justify-content:flex-end;margin-bottom:8px}
+.notice-actions .btn{padding:6px 10px}
+.dismissible-notice{position:relative;padding-right:46px;overflow-wrap:anywhere}
+.notice-close{position:absolute;top:6px;right:7px;display:grid;place-items:center;width:30px;height:30px;padding:0;border:0;border-radius:7px;background:transparent;color:inherit;font-size:21px;line-height:1}
+.notice-close:hover,.notice-close:focus-visible{background:#172d4510}
+.notice-overflow .dismissible-notice{min-height:41px;padding-top:9px;padding-bottom:9px}
+.portfolio-hero{display:flex;justify-content:space-between;align-items:flex-end;gap:22px;margin-bottom:16px;padding:clamp(18px,3vw,32px);border-radius:16px;background:linear-gradient(125deg,#182d45,#24475c);color:#fff}
+.portfolio-hero h2{margin:12px 0 16px;font-size:clamp(19px,3vw,28px);font-weight:650;letter-spacing:-.02em}
+.portfolio-hero .equity-label,.portfolio-hero .portfolio-source{color:#c2d3e3;font-size:13px}
+.portfolio-hero .portfolio-value{display:block;font-size:clamp(28px,5vw,46px);line-height:1.16;font-weight:700;overflow-wrap:anywhere}
+.portfolio-source{margin:8px 0 0}
+.trade-status{display:inline-flex;align-items:center;gap:7px;border:1px solid #ffffff30;border-radius:24px;padding:5px 10px;font-size:12px;line-height:1.3;background:#ffffff12;color:#e6eff6}
+.trade-status::before{content:'';width:8px;height:8px;border-radius:50%;background:#a5b9ca}
+.trade-status[data-state="on"]::before{background:#77d4a6}.trade-status[data-state="paused"]::before{background:#ffc184}
+.portfolio-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;flex:0 0 auto;max-width:100%}
+.portfolio-actions .btn{min-height:40px;background:#f1f6fb;color:#18324b;border-color:#f1f6fb}
+.portfolio-actions .btn.stop-trading,.trade-dialog .btn.stop-trading{background:#a9323a;color:#fff;border-color:#a9323a}
+.portfolio-actions .btn.resume-trading,.trade-dialog .btn.resume-trading{background:#24694c;color:#fff;border-color:#24694c}
+.portfolio-actions .btn:disabled,.trade-dialog .btn.stop-trading:disabled,.trade-dialog .btn.resume-trading:disabled{opacity:.6}
+.monitor-layout .kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+.trade-dialog{padding:0;border:1px solid var(--line);border-radius:16px;color:var(--ink);width:min(590px,calc(100% - 28px));max-height:calc(100dvh - 28px);box-shadow:0 18px 70px #17293d50}
+.trade-dialog::backdrop{background:#16283c75}.trade-dialog h2{margin:0 0 8px;font-size:22px}.trade-dialog p{line-height:1.5;overflow-wrap:anywhere}
+.trade-dialog form{padding:20px}.trade-dialog fieldset{padding:0;margin:0;border:0;min-width:0}
+.stop-option{display:flex;align-items:flex-start;gap:10px;border:1px solid var(--line);border-radius:10px;padding:13px;margin:9px 0;cursor:pointer}
+.stop-option:has(input:checked){border-color:#5388a1;background:#f1f7fa}.stop-option input{margin-top:3px}
+.stop-option strong,.stop-option small{display:block}.stop-option small{margin-top:5px;color:#4e6172;line-height:1.45}
+.close-all-scope{padding:10px 12px;background:#fff2f2;border-radius:8px;margin:10px 0}
+.close-all-scope .input{width:100%;margin:4px 0 9px}.close-all-confirmation{display:flex;align-items:flex-start;gap:8px;line-height:1.4}
+.trade-dialog footer{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:16px}
+@media(max-width:850px){.portfolio-hero{align-items:flex-start;flex-direction:column}.portfolio-actions{justify-content:flex-start}}
+@media(max-width:600px){.monitor-layout .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style></head>
 <body>
 <div class="shell">
 <aside class="sidebar">
   <div class="brand" role="img" aria-label="AlgoBond"></div><div class="caption">РАБОЧЕЕ ПРОСТРАНСТВО</div>
   <!-- WORKSPACE_NAV -->
-  <div class="sidebar-bottom"><span class="dot"></span>Локальное приложение<br>Портфель и история из базы<br>Торговые команды не выполняются</div>
+  <div class="sidebar-bottom"><span class="dot"></span>Локальное приложение<br>Портфель и история из базы</div>
 </aside>
 <main class="main">
 <header class="topbar"><div><div class="eyebrow">ALGOBOND · ВАШИ ПОРТФЕЛИ</div><h1 id="pageTitle">Рабочее пространство</h1></div><div class="top-status"><span class="dot"></span>Подключение на этом компьютере</div></header>
 <div class="content">
-  <section id="homeView">
+  <section id="homeView" data-notice-section>
     <div class="hero"><div><div class="eyebrow">ПОРТФЕЛЬ ПОД КОНТРОЛЕМ</div><h2>Все инструменты рядом</h2><p>Смотрите сохранённое состояние счёта, возвращайтесь к истории портфеля и управляйте конфигурациями AlgoBond в одном пространстве.</p></div></div>
     <a class="btn primary" href="/monitor?demo=1">Открыть демо-портфель</a>
     <div class="section-title"><h2>Выберите раздел</h2></div>
@@ -49,14 +89,57 @@
       <article class="card feature-card"><div class="tile-icon"><svg viewBox="0 0 24 24"><path d="M3 4v16h18M7 15l4-5 4 3 6-8"/></svg></div><h3>Мониторинг портфеля</h3><p>Последний снимок, история счёта, состав портфеля и график погашений. Подключение к базе выбранного профиля.</p><a class="btn primary" href="/monitor">Открыть мониторинг <span aria-hidden="true">↗</span></a></article>
       <article class="card feature-card"><div class="tile-icon"><svg viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5ZM14 3v6h5M8 13h8M8 17h6"/></svg></div><h3>Редактор конфигураций</h3><p>Профили мониторинга и торговли, настройки стратегии, этапы и расписание. Проверка изменений перед сохранением.</p><a class="btn" href="/editor">Открыть редактор <span aria-hidden="true">↗</span></a></article>
       <article class="card feature-card"><div class="tile-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div><h3>Автозапуски</h3><p>Расписания мониторинга, торговли и других сценариев. Ручной запуск, управление заданиями и пакеты для Windows и Linux.</p><a class="btn" href="/autostart">Настроить расписание ↗</a></article>
+      <article class="card feature-card"><div class="tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg></div><h3>Уведомления</h3><p>Снижение цен облигаций по снимкам портфеля и даты купонов по графику.</p><a class="btn" href="/notifications">Открыть уведомления ↗</a></article>
       <article class="card feature-card"><div class="tile-icon"><svg viewBox="0 0 24 24"><path d="M5 3h14v18H5ZM8 8h8M8 12h8M8 16h5"/></svg></div><h3>Логи</h3><p>Ошибки, диагностика и результаты отправки заявок.</p><a class="btn" href="/logs">Открыть логи ↗</a></article>
       <article class="card feature-card"><div class="tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v2"/></svg></div><h3>О программе</h3><p>Мобильное приложение для Android и руководство по эксплуатации AlgoBond.</p><a class="btn" href="/about">Открыть раздел ↗</a></article>
     </div>
     <div class="home-metrics"><div><strong id="monitorCount">—</strong><span>профилей мониторинга</span></div><div><strong id="tradingCount">—</strong><span>торговых профилей</span></div><div><strong id="dbCount">—</strong><span>профилей с базой</span></div></div>
-    <div class="info-strip">«Текущий портфель» — последний снимок, записанный в базу. Дата снимка всегда показана в мониторинге. Обновление страницы перечитывает базу.</div>
+    <div class="notice-actions hidden"><button type="button" class="btn quiet" data-hide-notices aria-label="Скрыть все уведомления">Скрыть все</button></div>
+    <div class="info-strip" id="homeSnapshotNotice">«Текущий портфель» — последний снимок, записанный в базу. Дата снимка всегда показана в мониторинге. Обновление страницы перечитывает базу.</div>
   </section>
-  <section id="monitorView" class="hidden">
+  <section id="monitorView" class="hidden" data-notice-section>
     <div id="demoNotice" class="alert info hidden">Демо-портфель с условными данными. <a href="/monitor">Мои портфели</a></div>
+    <div class="portfolio-hero">
+      <div>
+        <span id="tradingStatus" class="trade-status" role="status">Проверяем состояние торговли…</span>
+        <h2>Мой инвестиционный портфель</h2>
+        <span class="equity-label" id="equityLabel">Стоимость счёта</span>
+        <strong class="portfolio-value" id="equity">—</strong>
+        <p class="portfolio-source" id="portfolioSource">Подключите снимки портфеля</p>
+      </div>
+      <div class="portfolio-actions">
+        <a class="btn" id="strategyLink" href="/editor?mode=trading&amp;tab=strategy">Настройка стратегий</a>
+        <button type="button" class="btn stop-trading" id="openTradeStop" aria-haspopup="dialog" disabled>Остановить торговлю</button>
+      </div>
+    </div>
+    <p id="tradingResult" class="alert info hidden" role="status" data-dismissible></p>
+    <dialog id="tradeStopDialog" class="trade-dialog" aria-labelledby="tradeStopTitle">
+      <form id="tradeStopForm">
+        <h2 id="tradeStopTitle">Остановить торговлю</h2>
+        <p id="tradeDialogIntro" class="muted">Выберите действие.</p>
+        <fieldset id="tradeStopChoices" aria-label="Действие" disabled>
+          <label class="stop-option">
+            <input type="radio" id="tradePauseOption" name="tradeStopAction" value="pause">
+            <span><strong>Приостановить торговые автозапуски</strong><small>Будущие запуски торговли, ребалансировки, деградации и торговых версий целиком в этом проекте будут пропускаться. Уже запущенные процессы продолжают работу, активные заявки остаются у брокера.</small></span>
+          </label>
+          <label class="stop-option">
+            <input type="radio" id="tradeCloseOption" name="tradeStopAction" value="close_all">
+            <span><strong>Закрыть все позиции</strong><small>Включает стоп-кран в выбранном торговом профиле. Заявки на закрытие может выставить следующий запуск режима «Торговля».</small></span>
+          </label>
+          <div id="closeAllScope" class="close-all-scope hidden">
+            <label for="closeAllProfile">Торговый профиль</label>
+            <select class="input" id="closeAllProfile"></select>
+            <p id="closeAllStatus" class="small" role="status"></p>
+            <label class="close-all-confirmation" id="closeAllConfirmLabel"><input type="checkbox" id="closeAllConfirm">Подтверждаю закрытие всех позиций этого профиля при торговом запуске.</label>
+          </div>
+        </fieldset>
+        <p id="tradeDialogError" class="alert error hidden" role="alert"></p>
+        <footer>
+          <button type="button" class="btn" id="tradeStopCancel" autofocus>Отмена</button>
+          <button type="submit" class="btn stop-trading" id="tradeStopSubmit" disabled>Применить</button>
+        </footer>
+      </form>
+    </dialog>
     <div class="connection-toolbar"><button class="btn quiet hidden" id="connectionToggle" aria-controls="connectionPanel" aria-expanded="false">⚙ Подключение</button><span id="compactProgress" class="small muted"></span></div>
     <div class="monitor-layout" id="monitorLayout">
       <aside class="card connect-card" id="connectionPanel">
@@ -77,14 +160,17 @@
           <a class="btn quiet" href="/monitor?demo=1">Открыть демо-портфель</a>
         </div></div>
       </aside>
-      <div class="monitor-pane"><div id="globalError" class="alert error hidden" role="alert"></div><div id="catalogMessage" class="alert info hidden" role="status"></div>
+      <div class="monitor-pane">
+        <div class="notice-actions hidden"><button type="button" class="btn quiet" data-hide-notices aria-label="Скрыть все уведомления">Скрыть все</button></div>
+        <div id="globalError" class="alert error hidden" role="alert" data-dismissible></div>
+        <div id="catalogMessage" class="alert info hidden" role="status" data-dismissible></div>
         <div class="card empty" id="empty"><div class="tile-icon"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg></div><h2 id="emptyTitle">Портфель из вашей базы</h2><p id="emptyText">Выберите конфигурацию слева и подключитесь. Доступны SQLite, PostgreSQL и ClickHouse.</p></div>
         <div id="portfolio" class="hidden">
           <div class="monitor-head"><div><h2 id="accountName"></h2><p id="accountMeta"></p></div><span class="pill" id="databaseBadge"></span></div>
           <div class="card viewbar"><div class="segments" role="group" aria-label="Период просмотра"><button id="latestView" class="active" aria-pressed="true">Текущий снимок</button><button id="historyView" aria-pressed="false">История</button></div><select id="snapshotDate" class="input" aria-label="Дата и время снимка" disabled></select><div id="dayPicker" class="hidden" style="display:flex;gap:8px"><input type="date" class="input" style="width:150px" id="historyDay" aria-label="День исторического состояния"><button class="btn" id="findDay">На дату</button></div><button class="btn" id="refresh">↻ Обновить</button></div>
           <div class="card account-filter hidden" id="accountFilters"><div class="filter-heading"><strong id="accountFilterCount"></strong><input class="input" id="accountFilterSearch" placeholder="Найти счёт…" aria-label="Поиск в фильтре счетов" style="max-width:210px"><div><button class="btn quiet" id="selectAllAccounts">Все счета</button><button class="btn quiet" id="clearAccounts">Очистить</button></div></div><div id="accountFilterItems" class="filter-items"></div></div>
           <div id="snapshotWarnings"></div>
-          <div class="kpis"><div class="card kpi"><div class="k-label" id="equityLabel">Стоимость счёта</div><strong id="equity">—</strong><small>equity · AccountInfo</small></div><div class="card kpi"><div class="k-label" id="balanceLabel">Баланс</div><strong id="balance">—</strong><small>balance · AccountInfo</small></div><div class="card kpi"><div class="k-label">Результат позиций</div><strong id="positionProfit">—</strong><small>Сумма profit без строки денежных средств</small></div><div class="card kpi"><div class="k-label">Позиций в портфеле</div><strong id="positionCount">—</strong><small>Количество записей SymbolsInfo без строки денег</small></div></div>
+          <div class="kpis"><div class="card kpi"><div class="k-label" id="balanceLabel">Баланс</div><strong id="balance">—</strong><small>balance · AccountInfo</small></div><div class="card kpi"><div class="k-label">Результат позиций</div><strong id="positionProfit">—</strong><small>Сумма profit без строки денежных средств</small></div><div class="card kpi"><div class="k-label">Позиций в портфеле</div><strong id="positionCount">—</strong><small>Количество записей SymbolsInfo без строки денег</small></div></div>
           <div id="accountSummary" class="card account-summary hidden"></div>
           <div class="charts"><div class="card chart-card"><h3>Стоимость счёта в истории</h3><p>equity · доступные снимки до выбранного момента</p><div id="equityChart" class="chart"></div><div class="legend" id="equityLegend"></div></div><div class="card chart-card"><h3>План погашений по месяцам</h3><p>Сумма income из PlanningSymbolInfo · без денежных строк</p><div id="maturityChart" class="chart"></div><div class="legend" id="maturityLegend"></div></div></div>
           <div class="card table-card"><div class="table-toolbar"><div class="tabs" role="group" aria-label="Таблица данных"><button data-table="positions" class="active" aria-pressed="true">Портфель</button><button data-table="orders" aria-pressed="false">Лимитные заявки</button><button data-table="planning" aria-pressed="false">Погашения</button><button data-table="account_info" aria-pressed="false">Счёт</button><button data-table="history" aria-pressed="false">История счёта</button></div><input id="tableSearch" class="input" placeholder="Поиск по таблице…" aria-label="Поиск по таблице"></div><div class="table-wrap"><table><thead id="tableHead"></thead><tbody id="tableBody"></tbody></table></div><div class="table-footer"><span id="tableInfo"></span><div class="pages"><button class="btn" id="prevPage" aria-label="Предыдущая страница">←</button><button class="btn" id="nextPage" aria-label="Следующая страница">→</button></div></div></div>
@@ -92,6 +178,22 @@
         </div>
       </div>
     </div>
+  </section>
+  <section id="notificationsView" class="hidden" aria-label="Уведомления AlgoBond" data-notice-section>
+    <form id="notificationControls" class="card notification-controls">
+      <label class="notification-field notification-profile">Конфигурация
+        <select id="notificationProfile" class="input" required disabled></select>
+      </label>
+      <label class="notification-field notification-threshold">Порог снижения, %
+        <input id="notificationThreshold" class="input" type="number" min="0.01" max="100" step="0.01" value="5" required>
+      </label>
+      <button type="submit" id="refreshNotifications" class="btn primary" disabled>Обновить</button>
+    </form>
+    <p id="notificationStatus" class="log-meta" role="status"></p>
+    <div class="notice-actions hidden"><button type="button" class="btn quiet" data-hide-notices aria-label="Скрыть все уведомления">Скрыть все</button></div>
+    <p id="notificationError" class="alert error hidden" role="alert" data-dismissible></p>
+    <ul id="notificationFeed" class="notification-feed" aria-label="Лента уведомлений"></ul>
+    <div id="notificationWarnings"></div>
   </section>
   <section id="logsView" class="hidden" aria-label="Логи AlgoBond">
     <div class="card log-card">
@@ -131,7 +233,62 @@ function currency(){return S.view?.data?.account?.currency||'';}
 function money(v,unit=currency()){return n(v)===null?'—':num(v)+' '+unit;}
 function dateLabel(value){if(!value)return '—';const m=String(value).match(/^(\d{4})-(\d{2})-(\d{2})(.*)$/);return m?`${m[3]}.${m[2]}.${m[1]}${m[4]}`:String(value);}
 function node(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
-function alertBox(id,message,kind='error'){const e=$(id);e.textContent=message||'';e.className='alert '+kind+(message?'':' hidden');}
+const dismissedNotices=new Set();
+const noticeKeys=new WeakMap();
+function noticeKey(id,scope,message){
+  return JSON.stringify([id,scope,message]);
+}
+function monitorNoticeScope(){
+  const view=S.view;
+  return view?[view.kind,view.mode,view.name,view.account]:[];
+}
+function shownNotices(section){
+  return [...section.querySelectorAll('.dismissible-notice')].filter(item=>!item.closest('.hidden'));
+}
+function updateNoticeActions(section){
+  if(!section)return;
+  for(const details of section.querySelectorAll('.notice-overflow')){
+    const count=details.querySelectorAll('.dismissible-notice:not(.hidden)').length;
+    details.classList.toggle('hidden',count===0);
+    details.firstElementChild.textContent='Ещё замечаний: '+count;
+  }
+  section.querySelector('[data-hide-notices]').parentElement.classList.toggle('hidden',!shownNotices(section).length);
+}
+function hideNotice(item){
+  dismissedNotices.add(noticeKeys.get(item));
+  item.classList.add('hidden');
+}
+function dismissibleNotice(item,key){
+  noticeKeys.set(item,key);
+  item.classList.add('dismissible-notice');
+  item.classList.toggle('hidden',dismissedNotices.has(key));
+  const close=node('button','notice-close','×');
+  close.type='button';
+  close.setAttribute('aria-label','Скрыть уведомление');
+  close.title='Скрыть уведомление';
+  close.onclick=()=>{
+    hideNotice(item);
+    updateNoticeActions(item.closest('[data-notice-section]'));
+  };
+  item.append(close);
+  return item;
+}
+function alertBox(id,message,kind='error',scope=[]){
+  const item=$(id);
+  item.textContent=message||'';
+  item.className='alert '+kind+(message?'':' hidden');
+  if(item.hasAttribute('data-dismissible')){
+    if(message)dismissibleNotice(item,noticeKey(id,scope,message));
+    updateNoticeActions(item.closest('[data-notice-section]'));
+  }
+}
+for(const button of document.querySelectorAll('[data-hide-notices]')){
+  button.onclick=()=>{
+    const section=button.closest('[data-notice-section]');
+    for(const item of shownNotices(section))hideNotice(item);
+    updateNoticeActions(section);
+  };
+}
 function isCash(row){return !row.symbol||String(row.symbol)==='0';}
 function paintIfCurrent(view){if(S.view===view)paintView();}
 function scopeLabel(mode){return {monitoring:'Мониторинг',trading:'Торговля',mixed:'Смешанный'}[mode]||mode;}
@@ -162,8 +319,9 @@ function paintView(){
   $('connectionProgress').textContent=view?.busy?view.progress||'Чтение базы…':'';
   $('profileFields').classList.toggle('hidden',all);$('accountPicker').classList.toggle('hidden',all);
   $('accountFilters').classList.toggle('hidden',!all);$('accountSummary').classList.toggle('hidden',!all);
-  alertBox('globalError',view?.error||'');
-  alertBox('catalogMessage',catalog?.message||'','info');
+  const noticeScope=monitorNoticeScope();
+  alertBox('globalError',view?.error||'','error',noticeScope);
+  alertBox('catalogMessage',catalog?.message||'','info',noticeScope);
   $('account').replaceChildren(new Option(catalog?(catalog.accounts.length?'Выберите счёт':'Нет снимков с этим login'):'Сначала подключитесь',''));
   if(catalog)for(const a of catalog.accounts)$('account').append(new Option(`${a.name||a.login} · ${a.login} · ${a.currency} · ${a.server}`,a.id));
   $('account').value=view?.account||'';
@@ -172,7 +330,15 @@ function paintView(){
   $('emptyText').textContent=catalog?(catalog.accounts.length?'Подключение установлено. Выберите счёт из списка слева.':'Проверьте client.login выбранной конфигурации. Счета с другими логинами не отображаются.'):'Подключитесь к выбранному профилю для чтения базы.';
   if(all){$('emptyTitle').textContent=view.busy?'Загрузка всех счетов…':catalog?'Нет загруженных счетов':'Обзор выбранных конфигураций';$('emptyText').textContent=view.busy?view.progress:'Подключите все конфигурации выбранных папок. Каждый файл ограничен своим login; состояние загрузки и ошибки показаны выше.';}
   $('portfolio').classList.add('hidden');$('empty').classList.remove('hidden');
-  if(view?.data)renderPortfolio();
+  if(!view?.data){
+    $('equityLabel').textContent='Стоимость счёта';
+    $('equity').textContent='—';
+  }else renderPortfolio();
+  $('portfolioSource').textContent=view?.data?.selected_date
+    ? 'Снимок за '+dateLabel(view.data.selected_date)
+    : 'Подключите снимки портфеля';
+  const strategyName=!all&&view?.mode==='trading'?view.name:'';
+  $('strategyLink').href=editorLink('strategy',strategyName);
   for(const [id,active]of [['latestView',!view?.history],['historyView',!!view?.history]]){$(id).classList.toggle('active',active);$(id).setAttribute('aria-pressed',String(active));}
   $('dayPicker').classList.toggle('hidden',!view?.history);
   $('historyDay').value=view?.historyDay||'';
@@ -184,6 +350,7 @@ function paintView(){
   $('refresh').disabled=busy||!view?.data;
   $('connect').textContent=busy?'Чтение базы…':all?(view?.data?'Обновить все подключения':'Подключить все конфигурации'):catalog?'Переподключиться к базе':'Подключиться к базе';
   profileHint();
+  updateNoticeActions($('monitorView'));
 }
 async function runView(view,operation){
   if(!view?.name||view.busy)return;
@@ -198,6 +365,7 @@ function api(url,payload){if(url!=='/api/monitor')return fetchApi(url,payload);r
 const workspaceViews={
   '/':['homeView','navHome','Рабочее пространство'],
   '/monitor':['monitorView','navMonitor','Мониторинг портфеля'],
+  '/notifications':['notificationsView','navNotifications','Уведомления'],
   '/logs':['logsView','navLogs','Логи'],
   '/about':['aboutView','navAbout','О программе'],
 };
@@ -212,6 +380,234 @@ function navigate(){
   }
   $('pageTitle').textContent=current[2];
 }
+let notificationProfiles=[], notificationRequest=0;
+function notificationCard(event, threshold){
+  let title, detail;
+  if(event.kind==='price_drop'){
+    title='Цена облигации снизилась';
+    detail=event.name+' · снижение на '+num(event.decline,4)+'% относительно снимка за '+dateLabel(event.compared_at)+'. Порог — '+num(threshold)+'%.';
+  }else if(event.kind==='portfolio_check'){
+    title='Цены в портфеле проверены';
+    detail='Проверено цен — '+num(event.compared)+'. Порог достигнут — '+num(event.alerts)+'. Сравнение со снимком за '+dateLabel(event.compared_at)+'.';
+  }else if(event.kind==='coupon_due'){
+    title='Купон по графику';
+    detail=event.name+' · дата по графику '+dateLabel(event.date)+'.';
+  }else{
+    return null;
+  }
+  const card=node('li','card notification-card '+event.kind);
+  const header=node('header');
+  const stamp=node('time','small muted',dateLabel(event.at));
+  stamp.dateTime=event.at.replace(' ','T');
+  stamp.title='Время снимка';
+  header.append(node('h2','',title),stamp);
+  card.append(header,node('p','',detail));
+  return card;
+}
+async function loadNotifications(){
+  const profile=notificationProfiles[$('notificationProfile').value];
+  if(!profile)return;
+  const request=++notificationRequest, threshold=$('notificationThreshold').valueAsNumber;
+  const status=$('notificationStatus'), feed=$('notificationFeed');
+  const scope=[profile.mode,profile.name];
+  feed.replaceChildren();
+  $('notificationWarnings').replaceChildren();
+  alertBox('notificationError','');
+  if(!$('notificationControls').reportValidity()){
+    status.textContent='';
+    $('refreshNotifications').disabled=false;
+    return;
+  }
+  $('refreshNotifications').disabled=true;
+  status.textContent='Читаем снимки базы…';
+  try{
+    const result=await api('/api/monitor',{action:'notifications',mode:profile.mode,name:profile.name,threshold});
+    if(request!==notificationRequest)return;
+    const prefix=profile.mode==='demo'?'Демо-портфель · ':'';
+    status.textContent=prefix+(result.snapshot_at?'Снимок счета за '+dateLabel(result.snapshot_at):'Снимок счета недоступен');
+    for(const event of result.events){
+      const card=notificationCard(event,threshold);
+      if(card)feed.append(card);
+    }
+    renderWarnings('notificationWarnings',result.warnings,scope,{kind:'info'});
+  }catch(error){
+    if(request!==notificationRequest)return;
+    status.textContent='';
+    alertBox('notificationError',error.message,'error',scope);
+  }finally{
+    if(request===notificationRequest)$('refreshNotifications').disabled=false;
+  }
+}
+async function initNotifications(){
+  const status=$('notificationStatus');
+  status.textContent='Загружаем конфигурации…';
+  try{
+    const {profiles}=await api('/api/profiles');
+    notificationProfiles=profiles.filter(profile=>profile.has_database&&!profile.error);
+    const demoIndex=notificationProfiles.push({mode:'demo',name:'sample'})-1;
+    const selection=$('notificationProfile');
+    selection.replaceChildren(...notificationProfiles.map((profile,i)=>new Option(
+      profile.mode==='demo'?'Демо-портфель':scopeLabel(profile.mode)+' · '+profile.name+(profile.label?' · '+profile.label:''),
+      String(i)
+    )));
+    selection.value=new URLSearchParams(location.search).get('demo')==='1'?String(demoIndex):'0';
+    selection.disabled=false;
+    selection.onchange=loadNotifications;
+    $('notificationControls').onsubmit=event=>{event.preventDefault();loadNotifications();};
+    await loadNotifications();
+  }catch(error){
+    status.textContent='';
+    alertBox('notificationError',error.message);
+  }
+}
+let tradingState=null, tradeStopBusy=false, tradeDialogSequence=0;
+
+function editorLink(tab,name){
+  const params=new URLSearchParams({mode:'trading',tab});
+  if(name)params.set('name',name);
+  return '/editor?'+params;
+}
+function armedTradingProfiles(){
+  return tradingState?.profiles.filter(profile=>profile.close_all) ?? [];
+}
+function needsTradingRestore(){
+  return !!tradingState?.paused||armedTradingProfiles().length>0;
+}
+function tradeActionLabel(){
+  return needsTradingRestore()?'Восстановить торговлю':'Остановить торговлю';
+}
+function paintTradingStatus(){
+  const badge=$('tradingStatus'), armed=armedTradingProfiles().length>0;
+  badge.dataset.state=tradingState===null?'unknown':needsTradingRestore()?'paused':'on';
+  if(tradingState===null)badge.textContent='Состояние торговли недоступно';
+  else if(tradingState.paused)badge.textContent=armed?'Автоторговля на паузе · стоп-кран включён':'Автоторговля на паузе';
+  else badge.textContent=armed?'Стоп-кран включён':'Пауза автоторговли выключена';
+  const button=$('openTradeStop');
+  button.textContent=tradeActionLabel();
+  button.classList.toggle('stop-trading',!needsTradingRestore());
+  button.classList.toggle('resume-trading',needsTradingRestore());
+}
+function selectedStopProfile(){
+  return tradingState?.profiles.find(p=>p.active&&p.name===$('closeAllProfile').value);
+}
+function paintStopDialog(){
+  const restore=needsTradingRestore();
+  const choosingClose=!restore&&$('tradeCloseOption').checked;
+  const choosingPause=!restore&&$('tradePauseOption').checked;
+  const profile=selectedStopProfile();
+  const choices=$('tradeStopChoices'), submit=$('tradeStopSubmit');
+  $('tradeStopTitle').textContent=tradeActionLabel();
+  if(restore){
+    const names=armedTradingProfiles().map(profile=>profile.name);
+    const prefix=names.length?'Стоп-кран будет отключён в профилях '+names.join(', ')+'. ':'';
+    $('tradeDialogIntro').textContent=prefix+'Разрешённые задания продолжат запускаться по расписанию.';
+  }else{
+    $('tradeDialogIntro').textContent='Выберите действие.';
+  }
+  choices.classList.toggle('hidden',restore);
+  choices.disabled=!tradingState||restore||tradeStopBusy;
+  $('tradeStopCancel').disabled=tradeStopBusy;
+  $('closeAllScope').classList.toggle('hidden',!choosingClose);
+  $('closeAllConfirmLabel').classList.toggle('hidden',!profile);
+  $('closeAllStatus').textContent=tradingState?.profiles.some(p=>p.active)?'':'Нет активных торговых профилей.';
+  submit.classList.toggle('stop-trading',!restore);
+  submit.classList.toggle('resume-trading',restore);
+  submit.textContent=tradeStopBusy?'Сохраняем…':restore?'Восстановить торговлю':choosingClose?'Включить стоп-кран':choosingPause
+    ?'Приостановить автозапуски':'Применить';
+  submit.disabled=!tradingState||tradeStopBusy
+    || !(restore||choosingPause||(choosingClose&&profile&&$('closeAllConfirm').checked));
+}
+async function openTradeStop(){
+  const dialog=$('tradeStopDialog'), sequence=++tradeDialogSequence;
+  $('tradeStopForm').reset();
+  $('closeAllProfile').replaceChildren(new Option('Выберите профиль',''));
+  $('tradeStopChoices').disabled=true;
+  $('tradeStopChoices').classList.add('hidden');
+  $('tradeStopSubmit').disabled=true;
+  $('closeAllScope').classList.add('hidden');
+  $('tradeStopTitle').textContent=tradeActionLabel();
+  $('tradeDialogIntro').textContent='Читаем состояние автозапусков и профили…';
+  alertBox('tradeDialogError','');
+  dialog.showModal();
+  try{
+    const latest=await api('/api/trading/control');
+    if(sequence!==tradeDialogSequence||!dialog.open)return;
+    tradingState=latest;
+    paintTradingStatus();
+    const list=$('closeAllProfile');
+    const activeProfiles=latest.profiles.filter(profile=>profile.active);
+    for(const profile of activeProfiles){
+      const description=[profile.name,profile.broker,profile.login].filter(Boolean).join(' · ');
+      list.append(new Option(description,profile.name));
+    }
+    if(S.view?.kind==='one'&&S.view.mode==='trading'&&activeProfiles.some(p=>p.name===S.view.name))list.value=S.view.name;
+    paintStopDialog();
+  }catch(error){
+    if(sequence!==tradeDialogSequence||!dialog.open)return;
+    $('tradeDialogIntro').textContent='Состояние управления торговлей недоступно.';
+    alertBox('tradeDialogError',error.message);
+  }
+}
+async function submitTradeStop(event){
+  event.preventDefault();
+  if($('tradeStopSubmit').disabled||tradeStopBusy)return;
+  const action=needsTradingRestore()?'resume':$('tradeCloseOption').checked?'close_all':'pause';
+  const profile=selectedStopProfile();
+  const payload={action,confirmed:true};
+  if(action==='close_all')Object.assign(payload,{name:profile.name,version:profile.version});
+  tradeStopBusy=true;
+  paintStopDialog();
+  alertBox('tradeDialogError','');
+  try{
+    const result=await api('/api/trading/control',payload);
+    let message;
+    if(action==='close_all'){
+      profile.close_all=true;
+      message='Стоп-кран включён для '+result.name+'. Изменение применится при следующем запуске режима «Торговля».';
+    }else if(action==='resume'){
+      tradingState.paused=result.paused;
+      for(const item of tradingState.profiles){
+        if(result.cleared_close_all.includes(item.name))item.close_all=false;
+      }
+      message='Торговля восстановлена. Разрешённые задания продолжат запускаться по расписанию.';
+    }else{
+      tradingState.paused=result.paused;
+      message='Торговые автозапуски приостановлены в этом проекте.';
+    }
+    alertBox('tradingResult',message,'info',[tradeDialogSequence]);
+    paintTradingStatus();
+    $('tradeStopDialog').close();
+  }catch(error){
+    if(action==='resume'){
+      try{
+        tradingState=await api('/api/trading/control');
+        paintTradingStatus();
+      }catch{}
+    }
+    alertBox('tradeDialogError',error.message);
+  }finally{
+    tradeStopBusy=false;
+    paintStopDialog();
+  }
+}
+async function initTradeControls(){
+  try{
+    tradingState=await api('/api/trading/control');
+  }catch{
+    tradingState=null;
+  }
+  paintTradingStatus();
+  $('openTradeStop').disabled=false;
+}
+$('openTradeStop').onclick=openTradeStop;
+$('tradeStopCancel').onclick=()=>$('tradeStopDialog').close();
+$('tradeStopDialog').addEventListener('cancel',event=>{if(tradeStopBusy)event.preventDefault();});
+$('tradeStopForm').onsubmit=submitTradeStop;
+$('tradePauseOption').onchange=paintStopDialog;
+$('tradeCloseOption').onchange=paintStopDialog;
+$('closeAllProfile').onchange=()=>{$('closeAllConfirm').checked=false;paintStopDialog();};
+$('closeAllConfirm').onchange=paintStopDialog;
+
 let logKind='errors', logRequest=0;
 async function showLog(kind){
   logKind=kind;
@@ -352,7 +748,7 @@ function setAccountFilter(id,checked){
   view.page=0;paintView();
 }
 function renderPortfolio(){if(S.view.kind==='all')return renderAggregatePortfolio();$('equityChart').classList.remove('multi-chart');$('maturityChart').classList.remove('multi-chart');$('equityLegend').replaceChildren();$('equityLabel').textContent='Стоимость счёта';$('balanceLabel').textContent='Баланс';const d=S.view.data;$('empty').classList.toggle('hidden',!!d.selected_date);$('portfolio').classList.toggle('hidden',!d.selected_date);if(!d.selected_date)return;$('accountName').textContent=d.account.name||'Портфель';$('accountMeta').textContent=`${d.account.login} · ${d.account.server} · Снимок ${dateLabel(d.selected_date)}`;$('databaseBadge').textContent=labels[S.view.catalog.database_type]||S.view.catalog.database_type;$('snapshotDate').replaceChildren(...d.dates.map(x=>new Option(dateLabel(x),x)));$('snapshotDate').value=d.selected_date;$('historyDay').value=String(d.selected_date).slice(0,10);$('snapshotDate').disabled=!S.view.history;
-const warnings=[...d.warnings];const dateOnly=String(d.latest_date).slice(0,10);const today=new Date();const localDate=[today.getFullYear(),String(today.getMonth()+1).padStart(2,'0'),String(today.getDate()).padStart(2,'0')].join('-');if(dateOnly!==localDate)warnings.unshift(`Последний снимок в базе: ${dateLabel(d.latest_date)}. Эти данные не являются текущими котировками брокера.`);$('snapshotWarnings').replaceChildren(...warnings.map(t=>node('div','alert',t)));
+const warnings=[...d.warnings];const dateOnly=String(d.latest_date).slice(0,10);const today=new Date();const localDate=[today.getFullYear(),String(today.getMonth()+1).padStart(2,'0'),String(today.getDate()).padStart(2,'0')].join('-');if(dateOnly!==localDate)warnings.unshift(`Последний снимок в базе: ${dateLabel(d.latest_date)}. Эти данные не являются текущими котировками брокера.`);renderWarnings('snapshotWarnings',warnings,monitorNoticeScope());
 const account=d.account_info[0]||{};$('equity').textContent=money(account.equity);$('balance').textContent=money(account.balance);const positions=d.positions.filter(r=>!isCash(r));const profits=positions.map(r=>n(r.profit)).filter(v=>v!==null);const total=profits.reduce((a,b)=>a+b,0);$('positionProfit').textContent=profits.length?money(total):'—';$('positionProfit').className=total<0?'negative':'positive';$('positionCount').textContent=String(positions.length);renderEquity();renderMaturities();renderTable();$('sourceDates').textContent=Object.entries(d.source_dates).map(([t,v])=>`${t}: ${dateLabel(v)}`).join(' · ');}
 function svgNode(tag,attrs,text){const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v]of Object.entries(attrs||{}))e.setAttribute(k,String(v));if(text!==undefined)e.textContent=text;return e;}
 function coloredDot(color){const dot=node('span','account-dot');dot.style.backgroundColor=color;return dot;}
@@ -367,10 +763,20 @@ function renderAccountSummary(portfolios){
   for(const label of ['Счёт','Снимок','Стоимость','Баланс','Результат позиций','Позиций','Источник'])row.append(node('th','',label));head.append(row);table.append(head);
   const body=node('tbody');for(const p of portfolios){const tr=node('tr'),values=portfolioMetrics(p),title=node('td','account-title');title.append(coloredDot(accountColor(p.id)),node('strong','',p.account.name||p.account.login),node('small','',`${p.account.login} · ${p.account.server} · ${p.account.currency}`));tr.append(title,node('td','',dateLabel(p.data.selected_date)));for(const key of ['equity','balance','profit'])tr.append(node('td','num'+(key==='profit'?(values[key]<0?' negative':' positive'):''),money(values[key],p.account.currency||'')));tr.append(node('td','num',String(values.count)),node('td','',sourceLabel(p.source)));body.append(tr);}if(!portfolios.length){const tr=node('tr'),td=node('td','row-empty','Счета не выбраны');td.colSpan=7;tr.append(td);body.append(tr);}table.append(body);$('accountSummary').replaceChildren(table);
 }
-function renderWarnings(messages){
-  const unique=[...new Set(messages)],elements=unique.slice(0,3).map(text=>node('div','alert',text));
-  if(unique.length>3){const details=node('details','alert'),summary=node('summary','',`Ещё замечаний: ${unique.length-3}`);details.append(summary,...unique.slice(3).map(text=>node('div','small',text)));elements.push(details);}
-  $('snapshotWarnings').replaceChildren(...elements);
+function renderWarnings(id,messages,scope,{kind='',compact=false}={}){
+  const group=$(id);
+  const entries=[...new Set(messages)].map(text=>({text,key:noticeKey(id,scope,text)}))
+    .filter(entry=>!dismissedNotices.has(entry.key));
+  const alertClass=kind?'alert '+kind:'alert';
+  const limit=compact?3:entries.length;
+  const visible=entries.slice(0,limit).map(({text,key})=>dismissibleNotice(node('div',alertClass,text),key));
+  if(entries.length>limit){
+    const details=node('details','alert notice-overflow');
+    details.append(node('summary'),...entries.slice(limit).map(({text,key})=>dismissibleNotice(node('div','small',text),key)));
+    visible.push(details);
+  }
+  group.replaceChildren(...visible);
+  updateNoticeActions(group.closest('[data-notice-section]'));
 }
 function renderAggregatePortfolio(){
   const view=S.view,d=view.data,portfolios=selectedPortfolios(view),totals=currencyTotals(portfolios);
@@ -386,11 +792,11 @@ function renderAggregatePortfolio(){
   const now=new Date(),today=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
   for(const p of portfolios){for(const warning of p.data.warnings||[])warnings.push(accountLabel(p.account)+': '+warning);if(String(p.data.latest_date).slice(0,10)!==today)warnings.push(accountLabel(p.account)+': последний снимок '+dateLabel(p.data.latest_date)+'.');}
   for(const t of totals)for(const key of ['equity','balance','profit'])if(t[key+'Known']<t.accounts)warnings.push(`${t.currency}: показатель ${key} доступен только для ${t[key+'Known']} из ${t.accounts} счетов; его итог неполный.`);
-  for(const [id,key]of [['equity','equity'],['balance','balance'],['positionProfit','profit']]){const host=$(id);host.className='';host.replaceChildren(...(totals.length?totals.map(t=>node('span','total-line'+(key==='profit'?(t.profit<0?' negative':' positive'):''),t[key+'Known']?money(t[key],t.currency):'— '+t.currency)):[node('span','','—')]));}
+  for(const [id,key]of [['equity','equity'],['balance','balance'],['positionProfit','profit']]){const host=$(id);if(key==='profit')host.className='';host.replaceChildren(...(totals.length?totals.map(t=>node('span','total-line'+(key==='profit'?(t.profit<0?' negative':' positive'):''),t[key+'Known']?money(t[key],t.currency):'— '+t.currency)):[node('span','','—')]));}
   $('positionCount').textContent=String(totals.reduce((sum,t)=>sum+t.count,0));
   view.displayData={orders:aggregateRows(portfolios,'orders'),positions:aggregateRows(portfolios,'positions'),planning:aggregateRows(portfolios,'planning'),account_info:aggregateRows(portfolios,'account_info'),history:aggregateRows(portfolios,'history')};
   for(const table of Object.keys(view.displayData)){const total=portfolios.reduce((sum,p)=>sum+(p.data[table]?.length||0),0);if(total>50000)warnings.push(`${table}: в общей таблице показаны первые 50 000 из ${total} строк. Сузьте фильтр счетов. Итоги карточек рассчитаны по всем загруженным строкам.`);}
-  renderWarnings(warnings);
+  renderWarnings('snapshotWarnings',warnings,monitorNoticeScope(),{compact:true});
   renderGroupedEquity(portfolios);renderGroupedMaturities(portfolios);renderTable();
   $('sourceDates').textContent=`Общий результат рассчитан по ${portfolios.length} выбранным счетам. Валюты суммируются раздельно, без конвертации. Фактические даты указаны по каждому счету.`;
 }
@@ -564,14 +970,22 @@ $('prevPage').onclick=()=>{S.view.page--;renderTable();};$('nextPage').onclick=(
 window.addEventListener('resize',hideChartTooltip);document.addEventListener('scroll',hideChartTooltip,true);document.addEventListener('keydown',e=>{if(e.key==='Escape')hideChartTooltip();});
 async function init(){
   navigate();
+  if(location.pathname==='/'){
+    dismissibleNotice($('homeSnapshotNotice'),'homeSnapshotNotice');
+    updateNoticeActions($('homeView'));
+  }
   if(location.pathname==='/about')return;
+  if(location.pathname==='/notifications'){await initNotifications();return;}
   if(location.pathname==='/logs'){await showLog(logKind);return;}
   if(location.pathname==='/monitor'&&new URLSearchParams(location.search).get('demo')==='1'){
-    $('demoNotice').classList.remove('hidden');
+    dismissibleNotice($('demoNotice'),'demoNotice');
+    $('tradingStatus').textContent='Демо-портфель';
+    $('openTradeStop').title='Откройте свои портфели для управления торговлей';
     S.view=newView('demo','sample');
     await connect();
     return;
   }
+  if(location.pathname==='/monitor')initTradeControls();
   try{
     const data=await api('/api/profiles');
     S.profiles=data.profiles;
@@ -581,7 +995,11 @@ async function init(){
     fillProfiles();
   }catch(e){
     alertBox('globalError',e.message);
-    $('homeView').append(node('div','alert error',e.message));
+    if(location.pathname==='/'){
+      const item=dismissibleNotice(node('div','alert error',e.message),noticeKey('homeError',[],e.message));
+      $('homeView').append(item);
+      updateNoticeActions($('homeView'));
+    }
     $('connect').disabled=true;
   }
 }
