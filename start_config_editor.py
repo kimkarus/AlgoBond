@@ -805,7 +805,7 @@ class EditorHandler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass  # Never log paths, tokens, request bodies or configuration values.
 
-    def respond(self, data, status=200, kind="application/json; charset=utf-8", *, support_chat=True):
+    def respond(self, data, status=200, kind="application/json; charset=utf-8", *, support_chat=True, headers=()):
         is_page = kind.split(";", 1)[0].strip().lower() == "text/html"
         support_chat = is_page and support_chat
         if isinstance(data, (dict, list)):
@@ -821,6 +821,8 @@ class EditorHandler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy", content_security_policy(self.server.nonce, support_chat=support_chat))
+        for name, value in headers:
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(data)
 
