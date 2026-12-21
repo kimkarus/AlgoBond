@@ -477,6 +477,7 @@ enable_rebalancing_by_config = False
 enable_sell_degradating_position = False
 percent_degradating_position_for_sell = 5
 liquidity_fund = TMON
+enable_liquidity_limit_order = True
 enable_liquidity_fund_weekend = False
 enable_liquidity_fund_everyday = False
 enable_liquidity_fund_leverage = False
@@ -895,6 +896,7 @@ bonds_config = 5-90:25;90-180:35;180-365:40
 <a id="liquidity"></a>
 <h2>Ликвидность и расписание стратегии</h2>
 <h3>Фонд ликвидности</h3>
+<p>В веб-редакторе откройте «Конфигурации» → «Фонд ликвидности» → «Лимитные заявки на фонд». Переключатель задаёт тип заявок для ежедневного сценария, размещения на выходные и сценария с обеспечением. При пустом или отсутствующем ключе действует значение <code>True</code>. Срок лимитной заявки фонда — 1 час.</p>
 <table>
 <thead>
 <tr>
@@ -906,6 +908,10 @@ bonds_config = 5-90:25;90-180:35;180-365:40
 <tr>
 <td><code>liquidity_fund</code></td>
 <td>Тикер фонда, используемого сценарием</td>
+</tr>
+<tr>
+<td><code>enable_liquidity_limit_order</code></td>
+<td><code>True</code> — лимитные заявки на покупку и продажу фонда, <code>False</code> — рыночные</td>
 </tr>
 <tr>
 <td><code>enable_liquidity_fund_weekend</code></td>

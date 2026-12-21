@@ -187,6 +187,10 @@ GROUPS = [
     dict(id="liquidity", title="Фонд ликвидности", subtitle="Свободные деньги и финансовое обеспечение", icon="wallet", groups=[
         dict(title="Фонд и сценарии", open=True, fields=[
             setting("liquidity_fund", "Тикер фонда", "fund", "", options=["FMMM", "TMON", "LQDT", "BCSD"]),
+            setting("enable_liquidity_limit_order", "Лимитные заявки на фонд", "bool", "True",
+                    empty_uses_default=True, labels={"true": "Лимитные", "false": "Рыночные"},
+                    help="Тип заявок на покупку и продажу фонда. Действует в ежедневном сценарии, "
+                         "при размещении на выходные и в сценарии с обеспечением."),
             setting("enable_liquidity_fund_weekend", "Размещение на выходные", "bool", "False"),
             setting("enable_liquidity_fund_everyday", "Ежедневное размещение", "bool", "False"),
             setting("enable_liquidity_fund_profitable", "Проверять прибыльность", "bool", "True"),
@@ -313,6 +317,8 @@ def validation(text):
                 except (ValueError, OverflowError):
                     errors.append(f"{section}.{key}: недопустимое число или значение вне диапазона.")
             elif kind in ("bool", "active", "danger"):
+                if not raw and spec.get("empty_uses_default"):
+                    continue
                 allowed = ("0", "1") if kind == "active" else ("true", "false", "yes", "no", "t", "f", "y", "n", "0", "1")
                 if raw.casefold() not in allowed:
                     errors.append(f"{section}.{key}: ожидается {'0 или 1' if kind == 'active' else 'True или False'}.")
@@ -1045,7 +1051,8 @@ function renderField(f, allocation=null){
     const labelRow=el('div','label-row'),label=el('label','label',f.label);
     label.htmlFor='field-'+f.id;
     labelRow.append(label);
-    const absent=value(f.id)==null;
+    const rawValue=value(f.id);
+    const absent=rawValue==null||(f.empty_uses_default&&!String(rawValue).trim());
     if (absent) {
         const badge=el('span','default-badge','по умолчанию');
         badge.setAttribute('aria-hidden','true');
@@ -1062,10 +1069,25 @@ function renderField(f, allocation=null){
         labelRow.append(reset);
     }
     wrap.append(labelRow);
-    const current=effective(f.id,f.default);
+    const current=absent?f.default:String(rawValue);
     const inputChanged=v=>setValue(f.id,v);
 if(allocation){allocation.addView(wrap,f,current);
-}else if(['bool','active','danger','download'].includes(kind)){const row=el('div','switch-row');const checked=kind==='download'?value(f.id)!=null&&value(f.id)!=='':kind==='active'?current==='1':bool(current);row.append(el('span','switch-text',checked?'Включено':'Выключено'));const sw=switchControl(checked,c=>{row.firstChild.textContent=c?'Включено':'Выключено';inputChanged(kind==='active'?(c?'1':'0'):kind==='download'?(c?'True':null):(c?'True':'False'));},kind==='danger');sw.querySelector('input').id='field-'+f.id;sw.querySelector('input').setAttribute('aria-label',f.label);row.append(sw);wrap.append(row);
+}else if(['bool','active','danger','download'].includes(kind)){
+    const row=el('div','switch-row');
+    const checked=kind==='download'?rawValue!=null&&rawValue!=='':kind==='active'?current==='1':bool(current);
+    const labelFor=enabled=>f.labels?.[String(enabled)]??(enabled?'Включено':'Выключено');
+    const status=el('span','switch-text',labelFor(checked));
+    const sw=switchControl(checked,enabled=>{
+        const next=kind==='active'?(enabled?'1':'0'):kind==='download'?(enabled?'True':null):(enabled?'True':'False');
+        status.textContent=labelFor(enabled);
+        inputChanged(next);
+        if(next!==null)label.querySelector('.default-badge')?.remove();
+    },kind==='danger');
+    const input=sw.querySelector('input');
+    input.id='field-'+f.id;
+    input.setAttribute('aria-label',f.label);
+    row.append(status,sw);
+    wrap.append(row);
 }else if(kind==='duration'){const row=el('div','range-row'),input=el('input','control'),unit=el('select','control'),hint=el('p','field-help');input.type='number';input.min='0';input.step='any';input.id='field-'+f.id;input.setAttribute('aria-label',f.label);for(const [v,t] of [[1,'Секунды'],[60,'Минуты'],[3600,'Часы'],[86400,'Дни']])unit.append(new Option(t,String(v)));unit.value=String(durationUnit(current));input.value=String(Number(current)/Number(unit.value));unit.setAttribute('aria-label','Единицы срока заявки');const show=seconds=>{hint.textContent=seconds==='0'?'Без автоматической отмены':seconds==='NaN'?'Укажите срок в целых секундах':'В INI: '+seconds+' с';};const sync=()=>{const seconds=durationSeconds(input.value,unit.value);inputChanged(seconds);show(seconds);};input.oninput=sync;unit.onchange=sync;row.append(input,unit);wrap.append(row,hint);show(String(current));
 }else if(kind==='range'){const row=el('div','range-row'),range=document.createElement('input');range.type='range';range.min=f.min;range.max=f.max;range.step=f.step||1;range.value=current;range.setAttribute('aria-label',f.label+' — ползунок');const numWrap=el('div','range-value'),num=document.createElement('input');num.type='number';num.className='control';num.id='field-'+f.id;num.min=f.min;num.max=f.max;num.step=f.step||1;num.value=current;num.setAttribute('aria-label',f.label);const units=el('span','unit',f.unit||'');numWrap.append(num,units);range.oninput=()=>{num.value=range.value;inputChanged(range.value);};num.oninput=()=>{range.value=num.value;inputChanged(num.value);};row.append(range,numWrap);const scale=el('div','range-scale');scale.append(el('span','',String(f.min)+(f.unit||'')),el('span','',String(f.max)+(f.unit||'')));wrap.append(row,scale);
 }else if(kind==='boards'){renderBoards(wrap,f,current,inputChanged);
